@@ -17,6 +17,7 @@ dependencies = [
     "pyyaml>=6",
     "apscheduler>=3.10",
     "structlog>=24",
+    "pytz>=2024.1", # duckdb's TIMESTAMPTZ support requires it at import time
 ]
 
 [project.optional-dependencies]
