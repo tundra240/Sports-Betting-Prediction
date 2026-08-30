@@ -86,7 +86,6 @@ footquant/
 └── scripts/                     # run_ingest.py, run_sim.py, run_valueloop.py
 ```
 
-> **Note on current implementation status.** `contracts/execution.py` is already implemented (task `P0-13`) with an automated-execution shape — `Order`, `Fill`, `LedgerEntry`, `Settlement`, where `Fill.matched_price`/`matched_stake` and the commission math assume an order book to match against. That shape was written before this pivot and no longer fits: there is no order book here, and a bookmaker price is either taken or it isn't — there's no partial fill to model. It should become something closer to `LoggedBet` (bookmaker, selection, price_taken, stake, placed_at) and a `SimulatedSignalResult` (what a signal would have returned at the best price when it fired, with no execution semantics at all) before Module 5 work (`P3-13`–`P3-19`) starts. Flagged here rather than changed silently, since it means revisiting already-committed, tested code.
 
 ---
 
@@ -286,7 +285,6 @@ Every conditional becomes a boolean mask multiplied/added in — warps never div
 
 **Acceptance criteria:** ledger invariants (`balance = starting bankroll + settled returns − staked amounts`) hold under 10k randomised, property-tested orderings; a logged bet can differ from its originating signal and still settle correctly; the 30-day validation trial produces a go/no-go report driven by CLV, not by simulated profit.
 
-> See the note at the end of §2.3 — `contracts/execution.py` currently models an automated order book (`Order`/`Fill`) that predates this design and needs reworking into `LoggedBet`/`SimulatedSignalResult` before this module starts.
 
 ---
 

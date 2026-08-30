@@ -29,7 +29,7 @@ Progress: 14 / 110 complete. (Phase 0 complete — foundations and contracts don
 - [x] `P0-10` **Contracts: state** — `TeamStateMatrix`, `PlayerVector`, including shape and simplex constraints expressed as validators. Done when: a non-normalised transition matrix raises a validation error.
 - [x] `P0-11` **Contracts: simulation** — `SimRequest`, `SimResult`, `FairOdds`, carrying Monte Carlo standard error alongside every probability. Done when: `SimResult` probabilities are asserted to sum to 1 within tolerance.
 - [x] `P0-12` **Contracts: market** — `OddsTick`, `DeviggedMarket`, `EVSignal` with explicit source and timestamp fields for staleness checks. Done when: models round-trip through JSON without loss.
-- [x] `P0-13` **Contracts: execution** — `Order`, `Fill`, `LedgerEntry`, `Settlement` with a strict status enum and monetary values as `Decimal`. Done when: float money is impossible by construction.
+- [x] `P0-13` **Contracts: execution** — `LoggedBet`, `SimulatedSignalResult`, `LedgerEntry`, `Settlement` (no automated order/fill shape — there's no order book in this design) with a strict status enum and monetary values as `Decimal`. Done when: float money is impossible by construction.
 - [x] `P0-14` **Contract-to-DuckDB table generator** — Utility that derives table DDL from Pydantic models, plus a round-trip test writing and reading every contract type. Done when: schema drift between models and tables is caught by a test.
 
 ---
