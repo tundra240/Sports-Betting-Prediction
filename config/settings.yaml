@@ -4,5 +4,6 @@
 
 mode: paper # paper | live — live also requires FOOTQUANT_LIVE_MODE_CONFIRM=true
 
-duckdb_path: data/footquant.duckdb
+core_duckdb_path: data/core.duckdb
+market_duckdb_path: data/market.duckdb
 log_level: INFO

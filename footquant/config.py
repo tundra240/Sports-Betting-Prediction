@@ -36,7 +36,12 @@ class Settings(BaseSettings):
     # live trading is possible — see roadmap P4-08. Defaults off; env-only.
     live_mode_confirm: bool = False
 
-    duckdb_path: Path = Path("data/footquant.duckdb")
+    # Two separate DuckDB files, not one: DuckDB is single-writer per file,
+    # and the slow loop (core data) and fast loop (market ticks) write
+    # independently — sharing a file would serialize them against each
+    # other. See docs/adr/0002-duckdb-file-split.md.
+    core_duckdb_path: Path = Path("data/core.duckdb")
+    market_duckdb_path: Path = Path("data/market.duckdb")
     log_level: str = "INFO"
 
     football_data_api_key: SecretStr | None = None

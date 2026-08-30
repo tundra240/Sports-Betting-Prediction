@@ -23,7 +23,7 @@ dependencies = [
 # CUDA runtime wheel — kept as an extra (rather than core) so `uv sync` stays
 # installable on machines without a matching NVIDIA/CUDA setup. Pull in with
 # `uv sync --extra gpu` on the RTX 3060 box once Phase 2 starts.
-gpu = ["cupy-cuda12x>=13"]
+gpu = ["cupy-cuda12x[ctk]>=13"]
 live = ["betfairlightweight>=2.19", "flumine>=2.6"]
 
 [dependency-groups]
@@ -59,3 +59,9 @@ extend-exclude = ["*.md"]
 python_version = "3.11"
 strict = true
 plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+# CuPy ships no type stubs or py.typed marker; it's also a GPU-only extra
+# that may not be installed at all on a given machine.
+module = "cupy.*"
+ignore_missing_imports = true
