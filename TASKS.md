@@ -6,7 +6,7 @@ Every line below is a single tickable task. Format is stable and machine-parseab
 **Format:** `- [ ] \`ID\` **Title** — body / done-when.`
 Do not change the backticks, bold markers, or the em-dash separator if you intend to run the importer.
 
-Progress: 0 / 93 complete.
+Progress: 14 / 110 complete. (Phase 0 complete — foundations and contracts done.)
 
 ---
 
@@ -14,23 +14,23 @@ Progress: 0 / 93 complete.
 
 ### Repo & Tooling {labels: phase-0, infra}
 
-- [ ] `P0-01` **Initialise repo and Python environment** — Create the `footquant/` monorepo, pin Python 3.11+, set up `uv` or Poetry with the dependency groups from the roadmap. Done when: `uv sync` installs cleanly on a fresh machine.
-- [ ] `P0-02` **Configure lint, type and test toolchain** — Add ruff (lint + format), mypy in strict mode, pytest, pytest-asyncio and hypothesis. Register a `gpu` pytest marker. Done when: `ruff check . && mypy . && pytest -m "not gpu"` all pass on the empty scaffold.
-- [ ] `P0-03` **GitHub Actions CI pipeline** — Workflow running lint, typecheck and CPU-only tests on every push and PR; GPU-marked tests are deselected. Done when: a PR shows a green check.
-- [ ] `P0-04` **Configuration layer** — `pydantic-settings` loading `config/settings.yaml` and `config/risk.yaml`, with all secrets referenced from environment variables. Ship `.env.example`; add `.env` to `.gitignore`. Done when: config loads and validates in both paper and live modes without any secret in the repo.
-- [ ] `P0-05` **Structured logging** — structlog emitting JSON with a `run_id` correlation field threaded through every module. Done when: a single simulation run can be reconstructed end-to-end from logs alone.
-- [ ] `P0-06` **Verify the GPU stack** — Confirm NVIDIA driver, CUDA 12.x and `cupy-cuda12x` on the RTX 3060; write `scripts/gpu_smoke_test.py` that allocates, multiplies and reduces a large array. Done when: the smoke test prints device name, VRAM and a correct result.
-- [ ] `P0-07` **DuckDB bootstrap and migration runner** — Decide the database file layout (core vs market-tick DBs to avoid single-writer contention), add a plain-SQL migration runner with a `schema_version` table. Done when: migrations apply forward from an empty file and are idempotent.
-- [ ] `P0-08` **Repo documentation and module boundary rules** — README with setup steps, an `docs/adr/` folder for architecture decisions, and a written rule that modules may import only from `contracts/`. Done when: ADR-001 records the two-loop architecture decision.
+- [x] `P0-01` **Initialise repo and Python environment** — Create the `footquant/` monorepo, pin Python 3.11+, set up `uv` or Poetry with the dependency groups from the roadmap. Done when: `uv sync` installs cleanly on a fresh machine.
+- [x] `P0-02` **Configure lint, type and test toolchain** — Add ruff (lint + format), mypy in strict mode, pytest, pytest-asyncio and hypothesis. Register a `gpu` pytest marker. Done when: `ruff check . && mypy . && pytest -m "not gpu"` all pass on the empty scaffold.
+- [x] `P0-03` **GitHub Actions CI pipeline** — Workflow running lint, typecheck and CPU-only tests on every push and PR; GPU-marked tests are deselected. Done when: a PR shows a green check.
+- [x] `P0-04` **Configuration layer** — `pydantic-settings` loading `config/settings.yaml` and `config/risk.yaml`, with all secrets referenced from environment variables. Ship `.env.example`; add `.env` to `.gitignore`. Done when: config loads and validates in both paper and live modes without any secret in the repo.
+- [x] `P0-05` **Structured logging** — structlog emitting JSON with a `run_id` correlation field threaded through every module. Done when: a single simulation run can be reconstructed end-to-end from logs alone.
+- [x] `P0-06` **Verify the GPU stack** — Confirm NVIDIA driver, CUDA 12.x and `cupy-cuda12x` on the RTX 3060; write `scripts/gpu_smoke_test.py` that allocates, multiplies and reduces a large array. Done when: the smoke test prints device name, VRAM and a correct result.
+- [x] `P0-07` **DuckDB bootstrap and migration runner** — Decide the database file layout (core vs market-tick DBs to avoid single-writer contention), add a plain-SQL migration runner with a `schema_version` table. Done when: migrations apply forward from an empty file and are idempotent.
+- [x] `P0-08` **Repo documentation and module boundary rules** — README with setup steps, an `docs/adr/` folder for architecture decisions, and a written rule that modules may import only from `contracts/`. Done when: ADR-001 records the two-loop architecture decision.
 
 ### Data Contracts {labels: phase-0, contracts}
 
-- [ ] `P0-09` **Contracts: events** — `RawMatchEvent`, `PlayerMatchStat`, `Lineup`, `RefereeProfile` as Pydantic v2 models with field validators. Done when: models reject malformed rows in unit tests.
-- [ ] `P0-10` **Contracts: state** — `TeamStateMatrix`, `PlayerVector`, including shape and simplex constraints expressed as validators. Done when: a non-normalised transition matrix raises a validation error.
-- [ ] `P0-11` **Contracts: simulation** — `SimRequest`, `SimResult`, `FairOdds`, carrying Monte Carlo standard error alongside every probability. Done when: `SimResult` probabilities are asserted to sum to 1 within tolerance.
-- [ ] `P0-12` **Contracts: market** — `OddsTick`, `DeviggedMarket`, `EVSignal` with explicit source and timestamp fields for staleness checks. Done when: models round-trip through JSON without loss.
-- [ ] `P0-13` **Contracts: execution** — `Order`, `Fill`, `LedgerEntry`, `Settlement` with a strict status enum and monetary values as `Decimal`. Done when: float money is impossible by construction.
-- [ ] `P0-14` **Contract-to-DuckDB table generator** — Utility that derives table DDL from Pydantic models, plus a round-trip test writing and reading every contract type. Done when: schema drift between models and tables is caught by a test.
+- [x] `P0-09` **Contracts: events** — `RawMatchEvent`, `PlayerMatchStat`, `Lineup`, `RefereeProfile` as Pydantic v2 models with field validators. Done when: models reject malformed rows in unit tests.
+- [x] `P0-10` **Contracts: state** — `TeamStateMatrix`, `PlayerVector`, including shape and simplex constraints expressed as validators. Done when: a non-normalised transition matrix raises a validation error.
+- [x] `P0-11` **Contracts: simulation** — `SimRequest`, `SimResult`, `FairOdds`, carrying Monte Carlo standard error alongside every probability. Done when: `SimResult` probabilities are asserted to sum to 1 within tolerance.
+- [x] `P0-12` **Contracts: market** — `OddsTick`, `DeviggedMarket`, `EVSignal` with explicit source and timestamp fields for staleness checks. Done when: models round-trip through JSON without loss.
+- [x] `P0-13` **Contracts: execution** — `Order`, `Fill`, `LedgerEntry`, `Settlement` with a strict status enum and monetary values as `Decimal`. Done when: float money is impossible by construction.
+- [x] `P0-14` **Contract-to-DuckDB table generator** — Utility that derives table DDL from Pydantic models, plus a round-trip test writing and reading every contract type. Done when: schema drift between models and tables is caught by a test.
 
 ---
 
@@ -91,53 +91,86 @@ Progress: 0 / 93 complete.
 
 ---
 
-## Phase 3 — Market Engine & Paper Trading {milestone: Phase 3 — Odds, De-Vig & Paper Trial}
+## Phase 3 — Odds Comparison & Value Detection {milestone: Phase 3 — Odds & Value Detection}
 
-### Module 4 — Odds & Edge Detection {labels: phase-3, module-4, market}
+### Module 4 — Odds Aggregation & Edge Detection {labels: phase-3, module-4, market}
 
-- [ ] `P3-01` **Exchange WebSocket client** — Streaming connection with heartbeat, reconnect with backoff, and gap detection on sequence numbers. Done when: a forced disconnect recovers automatically without losing book state.
-- [ ] `P3-02` **In-memory order book state** — Per-market book maintained from incremental stream updates, exposing best back/lay with available size. Done when: reconstructed book matches a REST snapshot taken at the same moment.
-- [ ] `P3-03` **Tick persistence** — Batched writes of raw odds ticks to DuckDB every one to two seconds for later backtesting. Done when: a full match day of ticks is stored without stalling the fast loop.
-- [ ] `P3-04` **Fixture to market and selection ID mapping** — Mapping table linking internal fixture IDs to exchange market and selection IDs, with fuzzy team-name resolution and a manual override table. Done when: a full gameweek maps with zero unresolved fixtures.
-- [ ] `P3-05` **Multiplicative de-vigging** — Normalise implied probabilities by their sum. Done when: unit tests match hand-computed examples.
-- [ ] `P3-06` **Shin's method de-vigging** — Solve for the insider-trading proportion z with a `scipy.optimize.brentq` root find. Done when: it converges on realistic books and falls back gracefully when it cannot.
-- [ ] `P3-07` **Exchange mid-price estimator** — Third true-probability estimate from the back/lay midpoint net of commission, since exchange books are already close to vigless. Done when: all three estimators are logged side by side for comparison.
-- [ ] `P3-08` **Expected value calculation** — `EV = p_model * odds - 1` computed against the best actually available back price with size, never the last traded price. Done when: EV is recomputed on every relevant book update.
-- [ ] `P3-09` **Signal filters** — EV at or above 3%, minimum liquidity at price, Monte Carlo SE gate, and staleness rejection for both the odds tick and the simulation snapshot. Done when: each filter can be independently toggled and is unit-tested.
-- [ ] `P3-10` **Signal log** — Persist every evaluation, fired or not, with model probability, market probability, EV and all timestamps. Done when: the 30-day trial can be fully analysed from this table alone.
-- [ ] `P3-11` **Latency benchmark** — Measure tick-to-signal latency end to end. Done when: p99 is under 100ms in paper mode.
+- [ ] `P3-01` **Choose an odds data provider** — Evaluate options (The Odds API, OddsJam, similar) on UK bookmaker coverage, update frequency, licensing terms and cost. Users bet at Ladbrokes, Unibet, bet365 and others, so the feed must cover the books they actually use. Done when: the choice and its licence terms are documented in `docs/adr/`.
+- [ ] `P3-02` **Odds ingestion client** — Polling client on a 30 to 60 second cadence with a request budget that stays inside the provider's quota. Sub-second streaming is unnecessary now that nothing is executed automatically. Done when: a full match day is covered without exceeding quota.
+- [ ] `P3-03` **Bookmaker and market normalisation** — Map provider bookmaker names and market types onto internal identifiers, handling books that quote different market sets. Done when: the same market from three bookmakers lands in one comparable row.
+- [ ] `P3-04` **Fixture to odds mapping** — Link internal fixture IDs to provider event IDs, with fuzzy team-name resolution and a manual override table. Done when: a full gameweek maps with zero unresolved fixtures.
+- [ ] `P3-05` **Odds history persistence** — Store every observed price per bookmaker with timestamps, so closing prices and line movement can be reconstructed later. Done when: a match's full price history is queryable after the fact.
+- [ ] `P3-06` **Exchange reference price (read only)** — Pull Betfair exchange prices purely as a fair-value benchmark, never for betting. Exchange prices are the best available estimate of true probability and are what closing line value is measured against. Done when: exchange and bookmaker prices sit side by side for the same market.
+- [ ] `P3-07` **Multiplicative de-vigging** — Normalise a bookmaker's implied probabilities by their sum to strip the built-in margin. Done when: unit tests match hand-computed examples.
+- [ ] `P3-08` **Shin's method de-vigging** — Root-find the insider-trading proportion for a better margin estimate on books with strong favourite-longshot bias. Done when: it converges on realistic books and degrades gracefully when it cannot.
+- [ ] `P3-09` **Best-price selection** — For each market, identify the best price available across all covered bookmakers, recording which book offers it. Done when: every signal names the specific bookmaker and price it refers to.
+- [ ] `P3-10` **Expected value calculation** — Compare the model's probability against the best available bookmaker price, not the exchange price, since that is the price a user can actually take. Done when: EV is recomputed on every odds refresh.
+- [ ] `P3-11` **Signal filters** — Minimum edge threshold, model confidence gate based on simulation standard error, and staleness rejection for prices older than the refresh window. Done when: each filter is independently toggleable and unit-tested.
+- [ ] `P3-12` **Signal log** — Persist every evaluation, flagged or not, with model probability, each bookmaker's price, the derived edge and all timestamps. Done when: the validation trial can be analysed from this table alone.
 
-### Module 5 — Risk Sizing & Paper Execution {labels: phase-3, module-5, execution}
+### Module 5 — Validation & Bet Tracking {labels: phase-3, module-5, tracking}
 
-- [ ] `P3-12` **Kelly sizing module** — Fractional Kelly with the fraction from `risk.yaml`, clamped by per-bet liability cap and floored at the exchange minimum stake. Bankroll is re-read from the ledger before every bet, never cached. Done when: property tests confirm stake never exceeds the cap.
-- [ ] `P3-13` **Ledger schema and migrations** — `ledger_balance`, `orders`, `fills`, `settlements` tables with foreign keys and status constraints. Done when: migrations apply and the schema matches the execution contracts.
-- [ ] `P3-14` **Shared ExecutionEngine interface** — One abstract interface implemented by both paper and live engines so the fast loop is agnostic to mode. Done when: swapping implementations requires only a config change.
-- [ ] `P3-15` **Paper fill simulation** — Apply configurable artificial latency, then fill against the book as it stood at that later timestamp; support partial fills and resting or lapsing the remainder. Done when: fill behaviour is reproducible from stored ticks.
-- [ ] `P3-16` **Commission model** — 2% (configurable) on net market winnings, applied at settlement in the exchange's manner. Done when: worked examples match Betfair's published calculation.
-- [ ] `P3-17` **Automated settlement worker** — Slow-loop job resolving open orders from ingested full-time results, handling wins, losses, voids and abandoned fixtures in a single atomic transaction. Done when: no partially-settled state is reachable.
-- [ ] `P3-18` **Ledger invariant property tests** — Hypothesis-driven test over 10,000 randomised orders asserting balance equals initial plus net settlements minus open liabilities at every step. Done when: the invariant holds under adversarial ordering.
-- [ ] `P3-19` **Fast-loop orchestrator** — `scripts/run_fastloop.py` wiring stream, de-vig, EV filter, Kelly and execution into one supervised asyncio process with graceful shutdown. Done when: Ctrl-C leaves no orphaned open orders.
-- [ ] `P3-20` **Run the 30-day paper trial** — Operate the fast loop across a full 30-day EPL window with monitoring and a daily health check. Done when: 30 days elapse with documented uptime and any outages explained.
-- [ ] `P3-21` **Closing line value analysis and go/no-go gate** — Compute CLV per signal (did the market move toward your price by kickoff?), plus signal count, mean EV at placement, simulated PnL and maximum drawdown. Done when: the decision to proceed is made on mean CLV, not on PnL.
+- [ ] `P3-13` **Stake guidance calculator** — Fractional Kelly translated into a suggested stake in pounds against the user's stated bankroll, clamped by their own limits. Guidance only; the user places the bet themselves. Done when: the suggestion is always shown in pounds, never as a fraction.
+- [ ] `P3-14` **Simulated track record engine** — Record what every flagged signal would have returned at the best price available when it fired, with no money involved. This is how the model is validated before anyone risks anything. Done when: a full simulated record settles automatically from results.
+- [ ] `P3-15` **Manual bet logging** — Let a user record a bet they actually placed: bookmaker, selection, price taken, stake, timestamp. Prices vary by book and by the moment, so the logged price is what counts, not the price the app suggested. Done when: a logged bet can differ from the signal and still settle correctly.
+- [ ] `P3-16` **Automatic settlement** — Settle both simulated and user-logged bets from ingested full-time results, handling voids and abandoned fixtures. Done when: no partially-settled state is reachable.
+- [ ] `P3-17` **Per-user ledger** — Separate bankroll, logged bets and history per user, with no shared funds and no pooled positions. Done when: one user's record is invisible to another.
+- [ ] `P3-18` **Ledger invariant tests** — Property tests asserting each user's balance equals starting bankroll plus settled returns minus staked amounts at every step. Done when: the invariant holds under randomised ordering.
+- [ ] `P3-19` **Closing line value calculation** — For each signal, compare the price taken against the closing exchange price. Done when: CLV is computed for both simulated and logged bets.
+- [ ] `P3-20` **30-day validation trial** — Run the full pipeline across a 30-day window recording simulated results only, with no real money from anyone. Done when: 30 days elapse with documented uptime.
+- [ ] `P3-21` **Go/no-go report** — Signal count, average edge at flagging, CLV distribution and simulated returns with drawdown. Done when: the decision to share the app with anyone rests on positive mean CLV, not on simulated profit.
 
 ---
 
-## Phase 4 — Live Exchange Integration {milestone: Phase 4 — Live Integration & Guardrails}
+## Module 6 — App & Interface {milestone: Module 6 — App & Interface}
 
-### Live Execution {labels: phase-4, module-5, execution, live}
+> Build the service layer (M6-01 to M6-05) during Phase 2, so the UI has something to talk to.
+> Build the screens alongside Phase 3, so the validation trial is monitored through the app rather than through logs.
 
-- [ ] `P4-01` **Betfair certificate authentication** — Cert-based login and session keep-alive via `betfairlightweight`, with credentials sourced only from environment variables. Done when: sessions refresh automatically over a 24-hour run.
-- [ ] `P4-02` **Market catalogue synchronisation** — Scheduled pull of market catalogues to keep the fixture-to-market mapping current as markets open and close. Done when: newly opened markets appear without manual intervention.
-- [ ] `P4-03` **Order placement and cancellation** — Place, cancel and query orders through the live API behind the shared ExecutionEngine interface. Done when: an integration test against the Betfair delayed app key succeeds.
-- [ ] `P4-04` **Guardrail: daily stop-loss** — Refuse all new orders once realised plus unrealised daily loss reaches the configured cap, enforced in code independently of config validation. Done when: a simulated losing day halts trading at the correct threshold.
-- [ ] `P4-05` **Guardrail: liability and exposure caps** — Per-bet liability limit and per-market aggregate exposure limit, checked before every placement. Done when: attempts to breach either are rejected and logged.
-- [ ] `P4-06` **Guardrail: API rate limiter** — Respect Betfair transaction limits, since exceeding them incurs charges. Done when: sustained load stays under the documented threshold.
-- [ ] `P4-07` **Guardrail: kill switch** — File or environment flag checked immediately before every order placement, killing all new activity instantly. Done when: flipping the switch stops placement within one loop iteration.
-- [ ] `P4-08` **Mode gating** — `mode: paper` is the default; live mode requires an explicit second confirmation environment variable. Done when: live mode cannot be entered by a single config edit.
-- [ ] `P4-09` **Shadow mode run** — One to two weeks of live prices with paper fills to validate the live plumbing without capital at risk. Done when: shadow signals reconcile against what live execution would have done.
-- [ ] `P4-10` **Position reconciliation job** — Periodic comparison of exchange-reported positions against the local ledger, alerting on any divergence. Done when: an artificially injected mismatch triggers an alert.
-- [ ] `P4-11` **Minimum-stake live run** — 100 live bets at minimum stake with full audit logging. Done when: complete with zero guardrail violations and reconciled books.
-- [ ] `P4-12` **Incident runbook and audit export** — Written runbook for stream loss, stale simulations, guardrail trips and reconciliation failures, plus a one-command audit log export. Done when: someone other than you could follow it.
+### Service Layer {labels: module-6, ui, backend}
+
+- [ ] `M6-01` **Service package skeleton** — Create `footquant/services/` holding all read and command logic. The UI must contain no business logic at all, so a later React frontend can reuse this package unchanged. Done when: no database query or model call exists in any UI file.
+- [ ] `M6-02` **Read services** — Query functions for upcoming fixtures, match predictions, current value signals with their bookmaker, a user's logged bets and their performance summary. Done when: each returns a plain data object the UI can render without further computation.
+- [ ] `M6-03` **Command services** — Log a bet, edit or delete a logged bet, set bankroll and limits, adjust alert preferences. There is no place-bet command; the app never touches a betting account. Done when: commands validate input and return readable errors rather than exceptions.
+- [ ] `M6-04` **Plain-language translation module** — One central place converting numbers into sentences: probabilities into "about 6 times in 10", edge into "Unibet is offering roughly 4% better than we think it should be", risk settings into "Cautious / Balanced / Aggressive". Done when: no raw probability or statistical term appears anywhere in the UI, and the wording is unit-tested.
+- [ ] `M6-05` **System health service** — Single status object answering: are odds updating, when did data last refresh, when did the model last run. Done when: a stalled odds feed is detectable within two minutes.
+
+### Core Screens {labels: module-6, ui}
+
+- [ ] `M6-06` **App scaffold and navigation** — Streamlit app with a clear sidebar: Home, Matches, Value Bets, My Bets, Performance, Settings. Done when: someone unfamiliar with the project can find every screen without instruction.
+- [ ] `M6-07` **Simple login and per-user separation** — Lightweight authentication with a separate bankroll, bet history and settings per user. Done when: one user cannot see another's bets.
+- [ ] `M6-08` **Home / status screen** — Traffic-light health summary in plain words ("Odds updated 40 seconds ago", "Odds feed stalled 6 minutes ago"), plus today's flagged bets at a glance. Done when: problems are obvious without reading a log.
+- [ ] `M6-09` **Matches screen** — Upcoming fixtures with the model's view in words and a visual probability bar, not a table of decimals. Done when: a non-technical reader can state what the model expects from one glance.
+- [ ] `M6-10` **Match detail screen** — One fixture in depth: predicted outcome with an explicit uncertainty range, how confident the model is, and what each bookmaker is currently offering. Done when: the range is more prominent than the point estimate.
+- [ ] `M6-11` **Value Bets screen** — Current signals showing which bookmaker has the price, what that price is, the suggested stake in pounds and a plain explanation of why it was flagged. Include a deep link to the bookmaker where the provider supplies one. Done when: a user in a pub can act on a signal from their phone in under a minute.
+- [ ] `M6-12` **My Bets screen** — Quick bet-logging form, open and settled bets, running balance and win/loss history. Logging must be fast enough to do at the bar. Done when: a bet can be logged in three taps or fewer.
+- [ ] `M6-13` **Performance screen** — Track record over time, how accurate past predictions turned out, and closing line value explained in words ("the market moved toward our price 62% of the time, which suggests we are finding real value"). Done when: model accuracy is shown on the same screen as its predictions.
+- [ ] `M6-14` **Settings screen** — Bankroll, risk appetite as a labelled slider showing the resulting stake in pounds, personal limits and alert preferences. Done when: no setting is a bare number without its practical consequence shown.
+
+### Safety & Comprehension {labels: module-6, ui, safety}
+
+- [ ] `M6-15` **Advice-only framing** — Make it unmistakable throughout that the app suggests and tracks but never places bets, and that all money decisions stay with the user. Done when: the framing is visible on the Value Bets screen, not buried in a terms page.
+- [ ] `M6-16` **Uncertainty display standard** — A shared component rendering every projection as a range, never a single number, applied consistently across all screens. Done when: no screen displays a bare expected profit figure.
+- [ ] `M6-17` **Honest confidence indicators** — Show when the model is unsure, when data is thin or stale, and when a flagged edge is within noise. Done when: low-confidence signals are visually distinct from strong ones.
+- [ ] `M6-18` **Personal limits and reminders** — Self-imposed stake and loss limits, session-length reminders, a cooling-off period and a self-exclusion switch that hides all signals. Done when: limits are enforced in the service layer, not just in the UI.
+- [ ] `M6-19` **Onboarding and explainer content** — A short first-run walkthrough covering what the app does, what it cannot know, why losing runs are expected even when the model works, and that the model may have no edge at all. Done when: it links to GamCare and the National Gambling Helpline.
+- [ ] `M6-20` **Account-limiting guidance** — Explain plainly that bookmakers routinely restrict or close accounts of consistently winning customers, and what that means in practice. Done when: users understand this before they start, not after.
+- [ ] `M6-21` **Mobile layout and accessibility pass** — Check every screen on a phone-sized viewport, verify colour contrast and that no meaning is carried by colour alone. Done when: all screens are usable one-handed on a phone.
+- [ ] `M6-22` **Usability test with a non-technical friend** — Watch someone unfamiliar with betting models use the app unaided and note every point of confusion. Done when: findings are written up and the top three issues are fixed.
+
+---
+
+## Phase 4 — Rollout & Hardening {milestone: Phase 4 — Rollout & Hardening}
+
+### Notifications & Coverage {labels: phase-4, rollout}
+
+- [ ] `P4-01` **Notification delivery** — Push, email or Telegram alerts when a signal fires, since a tool that only helps when you are looking at it will mostly not help. Done when: an alert arrives within a minute of a signal firing.
+- [ ] `P4-02` **Alert preferences and quiet hours** — Per-user thresholds, per-league filters and quiet hours, defaulting to conservative settings. Done when: nobody is woken at 3am by a Bundesliga signal.
+- [ ] `P4-03` **Bookmaker coverage expansion** — Extend beyond the initial set to cover the books your users actually hold accounts with. Done when: every user's main bookmaker is covered.
+- [ ] `P4-04` **League coverage expansion** — Add competitions beyond the Premier League once the model is validated on it. Done when: a new league can be added by configuration plus a data backfill, with no code changes.
+- [ ] `P4-05` **Deployment** — Host the app somewhere your friends can reach it, with automated backups of the database. Done when: a restore drill succeeds from backup alone.
+- [ ] `P4-06` **Uptime monitoring** — External check confirming the app is up and odds are fresh, alerting you when they are not. Done when: a deliberate outage triggers an alert within five minutes.
+- [ ] `P4-07` **Friends rollout and feedback loop** — Onboard users one at a time, watch how they use it, and collect feedback in a structured way. Done when: three users have completed a full week and been debriefed.
 
 ---
 
@@ -145,15 +178,15 @@ Progress: 0 / 93 complete.
 
 ### Analytics {labels: ongoing, analytics}
 
-- [ ] `OPS-01` **Weekly calibration job** — Reliability diagrams and rolling log-loss/Brier by market type. Done when: the report generates unattended and is archived.
-- [ ] `OPS-02` **CLV tracking dashboard** — Rolling closing line value distribution, the primary evidence of genuine edge. Done when: CLV trend is visible at a glance.
-- [ ] `OPS-03` **Feature drift monitoring** — Alert when state-matrix parameters shift beyond expected bounds (mid-season tactical change, provider schema change, data outage). Done when: a simulated provider outage triggers the alert.
-- [ ] `OPS-04` **Bankroll variance simulation** — Monte Carlo the betting record itself to estimate expected drawdown at 0.25K versus 0.50K before committing to a fraction. Done when: the chosen Kelly fraction is justified by simulated drawdown tolerance, not by preference.
-- [ ] `OPS-05` **Backup and restore** — Scheduled backup of DuckDB files and the ledger, with a tested restore procedure. Done when: a restore drill succeeds from backup alone.
-- [ ] `OPS-06` **Alerting** — Notifications for stream disconnects, stale simulations, guardrail trips and settlement failures. Done when: each alert type has fired at least once in a drill.
+- [ ] `OPS-01` **Weekly calibration job** — Reliability diagrams and rolling accuracy by market type. Done when: the report generates unattended and is archived.
+- [ ] `OPS-02` **CLV tracking dashboard** — Rolling closing line value distribution, the primary evidence of genuine edge. Done when: the CLV trend is visible at a glance.
+- [ ] `OPS-03` **Feature drift monitoring** — Alert when model parameters shift beyond expected bounds, whether from a tactical change mid-season or a data provider changing their schema. Done when: a simulated provider outage triggers the alert.
+- [ ] `OPS-04` **Bankroll variance simulation** — Simulate the betting record itself to estimate realistic drawdowns at different risk settings, so the slider labels mean something. Done when: each risk level has a documented expected worst month.
+- [ ] `OPS-05` **Backup and restore** — Scheduled backups of the database and user ledgers with a tested restore procedure. Done when: a restore drill succeeds from backup alone.
+- [ ] `OPS-06` **Alerting** — Notifications for stalled odds feeds, failed model runs and settlement failures. Done when: each alert type has fired at least once in a drill.
 
 ### Compliance & Housekeeping {labels: ongoing, compliance}
 
-- [ ] `OPS-07` **Review exchange API terms and app key tier** — Confirm current Betfair developer programme rules, app key tier, transaction charges and personal account terms before live trading. Done when: findings are documented in `docs/compliance.md`.
-- [ ] `OPS-08` **Data provider licence review** — Confirm that each data source permits your intended use, including any redistribution or commercial restrictions. Done when: each provider's licence position is recorded.
-- [ ] `OPS-09` **Record-keeping for tax and audit** — Exportable record of every stake, settlement and balance change. Done when: a full-year export produces a clean, reconciled statement.
+- [ ] `OPS-07` **Odds data licensing review** — Confirm your provider's terms permit sharing derived signals with other people, since redistribution restrictions are common and scraping bookmaker sites directly usually breaches their terms. Done when: the position is documented in `docs/compliance.md`.
+- [ ] `OPS-08` **Regulatory position check** — Take advice on where an information-only tool shared with friends sits relative to UK gambling regulation, particularly if money ever changes hands for access. Done when: the position is documented and revisited before any wider sharing.
+- [ ] `OPS-09` **Data provider licence review** — Confirm each football data source permits your intended use. Done when: each provider's position is recorded.
