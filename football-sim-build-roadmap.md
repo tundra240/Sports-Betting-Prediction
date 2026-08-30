@@ -9,18 +9,19 @@ Use this as the seed prompt for an AI coding agent (Claude Code, etc.) or as the
 
 > **PROMPT:**
 >
-> Build a modular Python 3.11+ quantitative football modelling system with six decoupled packages under a single monorepo (`footquant/`): `data_pipeline`, `features`, `sim_engine`, `market_engine`, `execution`, and `services`. The system ingests EPL match/event data asynchronously into DuckDB, transforms it into per-team/per-player state-vector matrices with Polars, runs 100,000 parallel Markov-chain Monte Carlo match simulations on an RTX 3060 using CuPy (target: <1.5s per fixture batch), polls odds from multiple UK bookmakers via a commercial odds API — not a single exchange feed — alongside a read-only Betfair exchange price used purely as a fair-value benchmark, de-vigs bookmaker prices (multiplicative + Shin's method), flags value bets against the best available bookmaker price, translates fractional Kelly into a suggested stake in pounds, and surfaces everything through a Streamlit app where the user manually places any bet themselves and logs it afterwards for tracking and settlement.
+> Build a modular Python 3.11+ quantitative football modelling system with six decoupled packages under a single monorepo (`footquant/`): `data_pipeline`, `features`, `sim_engine`, `market_engine`, `execution`, and `services`. Start entirely offline: archive historical EPL-and-below match CSVs (football-data.co.uk) into DuckDB, fit a Dixon-Coles-adjusted Poisson baseline, then a richer shot-based Monte Carlo model (shots generated → shots on target → goals, run on NumPy/CPU first — free CSV data has no event coordinates, so the original zone-transition design isn't buildable yet, and a GPU port only happens later if a CPU throughput benchmark actually shows it's needed), and benchmark both against the de-vigged bookmaker closing prices already present in the CSVs. Only once a model demonstrably beats the market on held-out data does the project spend any money or build any live infrastructure: polling odds from multiple UK bookmakers via a commercial odds API — not a single exchange feed — alongside a read-only Betfair exchange price used purely as a fair-value benchmark, de-vigging bookmaker prices (multiplicative + Shin's method), flagging value bets against the best available bookmaker price, translating fractional Kelly into a suggested stake in pounds, and surfacing everything through a Streamlit app where the user manually places any bet themselves and logs it afterwards for tracking and settlement.
 >
 > The app never places a bet, never holds betting-account credentials, and never touches anyone's money. It is an advisory and record-keeping tool, not an execution system.
 >
 > Constraints:
 > - All inter-module contracts defined as Pydantic v2 models; no module imports another's internals — only its public schema + interface.
-> - GPU kernels must be branch-free (vectorized masks instead of if/else); team state matrices stay resident in VRAM; only scalar reductions cross the PCIe bus.
+> - Nothing in Phase 1 or Phase 2 touches a network API or costs money — everything runs on downloaded CSVs, and the decision to proceed past either phase rests on an explicit, honestly-reported gate (does the model beat closing odds?), not on sunk effort.
+> - If a GPU port ever happens, kernels must be branch-free (vectorized masks instead of if/else); state stays resident in VRAM; only scalar reductions cross the PCIe bus. This is deferred infrastructure, not a Phase 2 requirement — a shot-based model has a small enough state space that CPU may simply be fast enough.
 > - Every simulated probability, identified edge, stake suggestion, and settlement is logged to DuckDB with timestamps for later calibration analysis (Brier score, log-loss, closing-line-value).
 > - There is no automated execution path anywhere in the system, live or paper. Betting decisions and bet placement stay entirely with the human user; the app's job stops at a clear, honestly-uncertain suggestion.
-> - Deliver in phases: (1) async ingestor + Poisson baseline, (2) GPU Markov-MC engine benchmarked at 100k runs + the app's service layer, (3) multi-bookmaker odds aggregation + de-vig + manual bet tracking + a 30-day validation trial + the core app screens, (4) rollout hardening — notifications, wider bookmaker/league coverage, deployment, friends onboarding.
+> - Deliver in phases: (1) offline CSV archive + Poisson baseline, benchmarked against closing odds; (2) a shot-based Monte Carlo model + the app's service layer, gated on beating Phase 1's baseline; (3) — only if Phase 2's gate passes — live multi-bookmaker odds aggregation + de-vig + manual bet tracking + a 30-day validation trial + the core app screens; (4) rollout hardening — notifications, wider bookmaker/league coverage, deployment, friends onboarding, and reintroducing live match/event ingestion if it earns its place by then.
 >
-> Start with Phase 1. Scaffold the repo, write the Pydantic contracts for all six modules first, then implement the ingestor.
+> Start with Phase 1. Scaffold the repo, write the Pydantic contracts for all six modules first, then build the offline CSV archive.
 
 ---
 
@@ -31,20 +32,20 @@ Use this as the seed prompt for an AI coding agent (Claude Code, etc.) or as the
 The system is an **event-driven pipeline with a pull-based analytical core and a human in the loop at the only step that touches money**. Data flows one direction (ingest → features → simulate → compare → advise), but each module is independently runnable and testable via its DuckDB-backed contract tables. This means:
 
 - **Contracts over calls.** Modules communicate through typed schemas (Pydantic models mirrored as DuckDB tables), not direct function imports. You can replay any stage from stored data.
-- **Two clocks, not three.** A *slow loop* (hourly/daily: data ingestion, feature refresh, pre-match simulation) and a *value loop* (polling every 30–60 seconds: multi-bookmaker odds, de-vig, EV filtering, stake guidance, notification). Keep them in separate processes; they meet only at the DuckDB store and an in-memory pub/sub queue. There is deliberately no third, order-placing clock — execution happens on the human's own timescale, at their own bookmaker, outside the system entirely.
-- **Simulation is stateless per fixture.** Given a state matrix snapshot, the GPU engine is a pure function: `(team_state_A, team_state_B, context) → probability_distribution`. This makes backtesting trivial.
+- **Two clocks, not three.** A *slow loop* (hourly/daily: data ingestion, feature refresh, pre-match simulation) and a *value loop* (polling every 30–60 seconds: multi-bookmaker odds, de-vig, EV filtering, stake guidance, notification). Keep them in separate processes; they meet only at the DuckDB store and an in-memory pub/sub queue. There is deliberately no third, order-placing clock — execution happens on the human's own timescale, at their own bookmaker, outside the system entirely. The value loop doesn't exist at all until Phase 3 — Phase 1 and 2 are offline batch jobs against a static CSV archive.
+- **Simulation is stateless per fixture.** Given a state snapshot, the simulation engine is a pure function: `(team_state_A, team_state_B, context) → probability_distribution`. This makes backtesting trivial, and is exactly what makes the engine swappable — Poisson now, shot-based Monte Carlo next, GPU-ported later or never, all behind the same `SimRequest → SimResult` contract.
 
 ### 2.2 Runtime topology
 
 ```
 ┌─────────────── SLOW LOOP (scheduler: APScheduler / cron) ───────────────┐
-│  ingest_worker.py  →  feature_builder.py  →  sim_runner.py (GPU)        │
-│        │                    │                     │                     │
+│  ingest_worker.py  →  feature_builder.py  →  sim_runner.py (CPU;        │
+│        │                    │                  GPU only if warranted)   │
 │        ▼                    ▼                     ▼                     │
 │   raw_events           state_matrices        fair_odds table            │
 └───────────────────────────── core.duckdb ────────────────────────────────┘
                                    ▲
-┌─────────────── VALUE LOOP (asyncio, polling every 30–60s) ──────────────┐
+┌── VALUE LOOP (asyncio, polling every 30–60s) — Phase 3 onward only ─────┐
 │  odds_poll.py ──> devig.py ──> ev_filter.py ──> stake_guidance.py       │
 │  (bookmakers +                                        │                │
 │   Betfair ref. price, read-only)                      ▼                │
@@ -58,34 +59,36 @@ The system is an **event-driven pipeline with a pull-based analytical core and a
 └───────────────────────────────────────────────────────────────────────────┘
 ```
 
+In Phase 1 and 2, `ingest_worker.py` is a one-off CSV archival script, not a scheduled job — there's no live source to poll yet, so "slow loop" just means "batch job you rerun by hand when new seasons are archived."
+
 ### 2.3 Repository layout
 
 ```
 footquant/
-├── pyproject.toml              # uv or poetry; pin CUDA-matched CuPy build
+├── pyproject.toml              # uv or poetry; CuPy build is an optional extra, not core
 ├── config/
 │   ├── settings.yaml           # API keys via env refs, odds-provider config
 │   └── risk.yaml               # kelly_fraction, personal stake/loss limits
 ├── footquant/
 │   ├── contracts/              # Pydantic v2 models — THE source of truth
 │   │   ├── events.py           # RawMatchEvent, PlayerMatchStat, Lineup, RefereeProfile
-│   │   ├── state.py            # TeamStateMatrix, PlayerVector
+│   │   ├── state.py            # TeamStateMatrix (shot-generation profile), PlayerVector
 │   │   ├── simulation.py       # SimRequest, SimResult, FairOdds
 │   │   ├── market.py           # OddsTick, DeviggedMarket, EVSignal
 │   │   └── execution.py        # LoggedBet, SimulatedSignalResult, Settlement
-│   ├── data_pipeline/          # Module 1
-│   ├── features/                # Module 2
-│   ├── sim_engine/               # Module 3 (CuPy kernels + CPU fallback)
-│   ├── market_engine/             # Module 4 — odds aggregation & edge detection
-│   ├── execution/                  # Module 5 — validation & bet tracking (no order placement)
+│   ├── data_pipeline/          # Module 1 — offline CSV archive now, live ingestion deferred
+│   ├── features/                # Module 2 — shot-based feature engineering
+│   ├── sim_engine/               # Module 3 — NumPy Monte Carlo; CuPy port only if benchmarked as needed
+│   ├── market_engine/             # Module 4 — odds aggregation & edge detection (Phase 3+)
+│   ├── execution/                  # Module 5 — validation & bet tracking (Phase 3+, no order placement)
 │   ├── services/                    # Module 6 — read/command services the app calls; no UI logic here
 │   └── analytics/                    # calibration, CLV tracking, drift monitoring
 ├── app/                         # Module 6 — Streamlit screens; call services/, never the DB directly
-├── tests/                       # pytest; GPU tests marked @pytest.mark.gpu
+├── data/                        # downloaded CSV archive (Phase 1) — gitignored, rebuildable by one script
+├── tests/                       # pytest; GPU tests marked @pytest.mark.gpu (none exist until a GPU port happens)
 ├── notebooks/                   # exploration only, never imported
-└── scripts/                     # run_ingest.py, run_sim.py, run_valueloop.py
+└── scripts/                     # archive_csvs.py, run_sim.py, run_valueloop.py (Phase 3+)
 ```
-
 
 ---
 
@@ -95,10 +98,10 @@ footquant/
 
 | Layer | Requirement | Notes |
 |---|---|---|
-| OS | Linux (Ubuntu 22.04+) or Windows + WSL2 | CUDA on WSL2 works well for RTX 3060 |
-| GPU driver | NVIDIA driver ≥ 535 | `nvidia-smi` must show the 3060 |
-| CUDA Toolkit | 12.x | Match CuPy wheel: `cupy-cuda12x` |
+| OS | Linux, macOS, or Windows | Phase 1/2 are pure CPU/DuckDB — nothing platform-specific |
 | Python | 3.11+ | Pattern-matching + perf gains |
+| GPU driver | NVIDIA driver ≥ 535 | **Only if/when a CuPy port happens** — see Module 3. Not needed for Phase 1 or 2. |
+| CUDA Toolkit | 12.x | Same — deferred until a CPU throughput benchmark justifies it |
 
 ### 3.2 Python dependencies
 
@@ -107,16 +110,13 @@ footquant/
 [project.dependencies]
 # Data & analytics
 polars = ">=1.0"
-duckdb = ">=1.0"
+duckdb = ">=1.0"           # also reads CSV directly — no separate CSV parsing library needed
 pyarrow = ">=16"
 numpy = ">=1.26"
 scipy = ">=1.13"          # Poisson baseline, Shin's method root-finding
 
-# GPU
-cupy-cuda12x = ">=13"      # or torch>=2.3 if you prefer PyTorch kernels
-
 # Networking
-httpx = ">=0.27"           # async REST ingestion + odds-provider polling — no streaming needed
+httpx = ">=0.27"           # CSV archive downloads (Phase 1) + odds-provider polling (Phase 3+)
 tenacity = ">=8"           # retry/backoff on API workers
 
 # Validation & config
@@ -131,115 +131,103 @@ structlog = ">=24"         # structured JSON logs for every signal and logged be
 streamlit = ">=1.35"       # Module 6 screens
 
 [project.optional-dependencies]
-betfair-ref = ["betfairlightweight>=2.19"]   # READ-ONLY exchange reference price for CLV only
+gpu         = ["cupy-cuda12x[ctk]>=13"]       # Phase 2, only if CPU throughput is a real constraint
+betfair-ref = ["betfairlightweight>=2.19"]    # READ-ONLY exchange reference price for CLV — Phase 3+
 notify      = ["python-telegram-bot>=21"]     # or your chosen push/email provider — Phase 4
 dev         = ["pytest", "pytest-asyncio", "hypothesis", "ruff", "mypy"]
 ```
 
 Notes on choices:
 - **Polars over pandas** everywhere in the feature layer — lazy frames make the state-matrix builds fast and memory-safe.
-- **DuckDB over SQLite** — columnar OLAP, native Parquet/Arrow, and it can query Polars frames zero-copy. Use SQLite only if you need concurrent writers from many processes (DuckDB is single-writer).
-- **CuPy first, custom CUDA C++ later.** CuPy's `RawKernel` lets you drop to hand-written CUDA only for the inner transition loop if profiling demands it. Don't start in C++.
-- **No order-management framework, on purpose.** There's no automated execution to manage — `flumine`, NautilusTrader, and similar solve a problem this project no longer has. `betfairlightweight` earns its place only for its read-only market-data client, pulling an exchange reference price for closing-line-value analysis; nothing in the codebase should ever call its order-placement endpoints.
+- **DuckDB over SQLite** — columnar OLAP, native Parquet/Arrow, and it can read CSVs and query Polars frames zero-copy. Use SQLite only if you need concurrent writers from many processes (DuckDB is single-writer).
+- **GPU is an extra, not a default.** Whether a GPU port is worth building at all is now an open question the roadmap deliberately defers to evidence (`P2-09`/`P2-10`): a shot-based model has a far smaller state space than the original zone-transition design, and may just run fast enough on NumPy. Don't pre-optimize for hardware the model might not need.
+- **No order-management framework, on purpose.** There's no automated execution to manage — `flumine`, NautilusTrader, and similar solve a problem this project doesn't have. `betfairlightweight` earns its place only for its read-only market-data client, pulling an exchange reference price for closing-line-value analysis, and only from Phase 3 onward; nothing in the codebase should ever call its order-placement endpoints.
 - **Polling, not streaming, for odds.** A 30–60s cadence against a commercial odds API is more than enough once nothing downstream executes automatically — this is what drops `websockets` from the dependency list entirely.
 
 ---
 
 ## Part 4 — Module Build Guides
 
-### Module 1 — Data Ingestion & Storage Pipeline
+### Module 1 — Offline Data Assembly (now) / Live Ingestion (deferred)
 
-**Goal:** durable, idempotent, resumable ingestion of match/event/odds history into DuckDB.
+**Goal, Phase 1:** a reproducible, licence-clean archive of historical match data with zero network dependency once built, good enough to tell you whether a model can beat the market before you spend anything.
 
 **Build steps:**
 
-1. **Define contracts first** (`contracts/events.py`): `RawMatchEvent` (match_id, minute, second, event_type, player_id, x, y, xg, outcome), `PlayerMatchStat`, `Lineup`, `RefereeProfile`. Every API response is parsed into these before storage — never store raw JSON blobs as your primary format (keep a raw archive table for reprocessing, though).
+1. **Define contracts first** (`contracts/events.py`): `RawMatchEvent`, `PlayerMatchStat`, `Lineup`, `RefereeProfile`. These already exist (`P0-09`) and are source-agnostic — they don't care whether a row came from a CSV or a live API.
 
-2. **Async worker pattern.** One `IngestWorker` class per data source, each an async generator yielding contract objects. Use `httpx.AsyncClient` with `tenacity` retry (exponential backoff, jitter), a token-bucket rate limiter per provider, and an `asyncio.Semaphore` to cap concurrency (most football APIs allow 10–60 req/min on free/cheap tiers).
+2. **Archive football-data.co.uk CSVs.** A fetch script pulling divisions E0–E4 (Premier League down to Conference) across every available season, saved to a local `data/` directory with checksums so the archive is rebuildable from scratch by one command — no manual downloading, ever.
 
-3. **Idempotency via upsert keys.** DuckDB: `INSERT ... ON CONFLICT DO UPDATE` keyed on `(provider, match_id, event_seq)`. Store an `ingest_watermark` table (provider, last_cursor, updated_at) so restarts resume cleanly.
+3. **Load into DuckDB.** A typed schema, one row per match, with `division` and `season` as first-class columns (DuckDB's `read_csv` handles the parsing directly — no pandas needed).
 
-4. **Schema:** three layers of tables —
-   - `raw_*` (verbatim archive, JSON column, partitioned by season)
-   - `core_*` (validated contract rows)
-   - `mart_*` (feature-ready aggregates written by Module 2)
+4. **Column availability audit.** Older seasons don't carry shots, shots on target, corners, cards, referee, or closing-odds columns — map exactly what's usable for which period before building anything that assumes a column exists everywhere.
 
-5. **Data sources to evaluate:** football-data.org (free, basic), API-Football, StatsBomb open data (free historical event data — ideal for Phase 1/2 development before paying for live feeds), Understat-style xG scrapes, and FBref exports. Build the worker abstraction so a provider is a plugin.
+5. **Club name canonicalisation.** Team names vary across sources and seasons; build a mapping to canonical club IDs (openfootball's public-domain naming is a reasonable reference), with a manual override table, and handle promotion/relegation between divisions explicitly — a club needs to be trackable continuously across decades and divisions.
 
-**Acceptance criteria:** full EPL 2020–2025 seasons loaded; re-running the ingestor produces zero duplicate rows; a killed worker resumes from watermark.
+6. **Optional: Fjelstul historical depth.** The Fjelstul English Football Database extends coverage back to 1888 and is useful for long-run team-strength priors — but it's CC BY-SA 4.0 (share-alike), which has real implications if this project is ever shared or its outputs redistributed. Decide explicitly whether to integrate it, and record the reasoning either way.
 
----
+7. **Data quality report.** Nulls, impossible values, duplicate fixtures, wrong match counts per season, season-boundary errors — every anomaly fixed or explicitly documented as known.
 
-### Module 2 — Feature & State-Matrix Engineering
+**Acceptance criteria:** the archive rebuilds from scratch with one command; every CSV loads without type-coercion warnings; a coverage table shows exactly what's usable for which era; every data-quality anomaly is accounted for.
 
-**Goal:** convert `core_*` tables into the numeric tensors the GPU engine consumes.
-
-**The state representation (the most important design decision in the project):**
-
-Model each team as a small set of matrices over **pitch zones**. A practical starting grid is 3 zones (Def third, Mid, Att third) or 3×3 if you want lane structure. For each team, per-fixture snapshot:
-
-- **Transition matrix T (Z×Z):** probability that a possession in zone *i* moves to zone *j* in the next "tick," estimated from event chains (pass/carry sequences).
-- **Shot vector s (Z):** probability a possession in zone *i* ends in a shot this tick.
-- **Conversion vector g (Z):** P(goal | shot from zone *i*) — anchored on xG per zone, shrunk toward league mean.
-- **Turnover matrix / defensive pressure D (Z):** P(losing possession in zone *i*), a function of the *opponent's* defensive intensity in that zone.
-- **Fatigue decay λ(t):** multiplicative decay on pressing/turnover parameters as a function of match minute, fitted per team from second-half vs first-half deltas.
-- **Context modifiers:** home advantage multiplier, rest days, lineup-strength delta (sum of player vectors of confirmed XI vs. season-typical XI), referee card/foul tendency (affects turnover rates).
-
-**Estimation approach:** empirical Bayes / shrinkage everywhere. Raw per-team zone counts are noisy over a season; shrink each team's parameters toward the league prior weighted by sample size (`posterior = (n·team + k·league) / (n + k)`, tune k ≈ 300–600 possessions). Use exponential time-decay weighting (half-life ~10 matches) so recent form dominates.
-
-**Implementation:** pure Polars lazy pipelines reading `core_*`, writing `mart_state_matrices` as fixed-shape float32 arrays (store as DuckDB `FLOAT[]` or Parquet sidecar files keyed by team/date). Add a `StateMatrixBuilder.validate()` that asserts rows of T are simplexes (sum to 1 ± 1e-6) — this catches 90% of feature bugs before they reach the GPU.
-
-**Acceptance criteria:** for any (team, as_of_date) you can materialize a `TeamStateMatrix` in <50ms; matrices are reproducible bit-for-bit from `core_*`.
+**Deferred — live ingestion, for when live/current stats are added back:** the original design here was an async worker pattern — one `IngestWorker` class per data source (StatsBomb open data, football-data.org, API-Football), each an async generator over `httpx.AsyncClient` with `tenacity` retry and a token-bucket rate limiter, upserting into `raw_*`/`core_*` tables keyed on `(provider, match_id, event_seq)`, with an `ingest_watermark` table so a killed worker resumes cleanly instead of re-fetching from scratch. That design is sound and the watermark table already exists (`P0-07`) — it's simply not needed until this project has something live to poll, which is explicitly a later phase, not this one.
 
 ---
 
-### Module 3 — GPU Markov-Monte Carlo Simulation Engine
+### Module 2 — Shot-Based Feature Engineering
 
-**Goal:** 100,000 full-match simulations per fixture in <1.5s on the RTX 3060.
+**Goal:** convert the offline CSV archive into the per-team numeric features the Phase 2 simulator consumes — without event coordinates, so no pitch-zone transition matrix is buildable here (that was the original design; see the note in Module 3).
 
-**Simulation model (per thread = one match):**
+**The state representation:**
 
-A match is a sequence of discrete ticks (e.g., 1 tick ≈ 10 seconds → ~540 ticks). Match state per thread: possession owner (0/1), current zone, score A, score B, minute. Each tick:
+Free CSV data gives you match-level shots, shots on target, corners and cards — not event sequences — so the state per team is a small set of rates and ratios, not a matrix:
 
-1. Sample turnover: possession may flip based on `D_opponent[zone] · fatigue(t)`.
-2. Sample shot: with prob `s[zone]`, a shot occurs; goal with prob `g[zone]`; on goal, reset to kickoff state.
-3. Otherwise sample zone transition from row `T[zone]`.
+- **Shot generation rates:** shots created and shots conceded per match, time-decayed and shrunk toward the division mean by sample size (small-sample teams regress hard toward the average; a team with 3 matches of data shouldn't look wildly different from the division).
+- **Shot quality proxy:** without xG, estimate quality from the shots-on-target ratio and the conversion rate (goals per shot on target) — shrunk heavily, since conversion in particular is extremely noisy at the sample sizes a single season gives you.
+- **Contextual modifiers:** home advantage, rest days, and referee tendencies where the data supports them — each independently switchable via config, so a feature that turns out to add nothing can be turned off without a code change.
 
-**Branch-free vectorization (the core trick):** never write per-thread `if`. Represent all 100k matches as arrays and advance them in lockstep:
+**Estimation approach:** the same empirical-Bayes shrinkage and exponential time-decay principle as the original design (`posterior = (n·team + k·league) / (n + k)`, half-life ~10 matches) — the *math* here didn't change with the pivot, only the *shape* of what's being estimated (rates and ratios rather than a zone-indexed matrix).
 
-```python
-# shapes: everything (N,) where N = 100_000; states are int8/float32
-u = cp.random.random((N, 3), dtype=cp.float32)      # one RNG draw block per tick
+**Feature ablation.** Because this model has so few features compared to the original zone-transition design, it's practical (and important) to measure what each one actually contributes to out-of-sample accuracy — remove anything that survives on intuition alone rather than evidence.
 
-turnover = (u[:, 0] < turnover_p[poss, zone]).astype(cp.int8)
-poss     = poss ^ turnover                           # XOR flip, no branch
-zone     = zone * (1 - turnover) + mirror_zone(zone) * turnover
+**Acceptance criteria:** out-of-sample shot predictions beat a naive league-average model; implied goals reconcile with actual goals per team per season; every contextual feature can be ablated independently; features that add nothing are identified and removed.
 
-shot     = (u[:, 1] < shot_p[poss, zone]) & (turnover == 0)
-goal     = shot & (u[:, 2] < conv_p[poss, zone])
-score_a += goal & (poss == 0)
-score_b += goal & (poss == 1)
+---
 
-# zone transition via inverse-CDF sampling on precomputed cumulative T
-zone     = cp.searchsorted(...)  # vectorized categorical sample
-```
+### Module 3 — Shot-Based Monte Carlo Simulation Engine
 
-Every conditional becomes a boolean mask multiplied/added in — warps never diverge because all threads execute identical instructions.
+**Goal:** simulate a match's score distribution from the Module 2 shot profile, on CPU first — decide whether a GPU port is worth building from a measured benchmark, not an assumption.
 
-**Performance engineering checklist:**
-- Pre-generate RNG in blocks with `cp.random.Generator(Philox)` — one `(N, ticks, 3)` allocation is ~650MB at float32 for 540 ticks, which fits in 12GB VRAM; or generate per-tick to be safe.
-- Precompute **cumulative** transition matrices on host once, upload once; all per-tick work is gathers + comparisons.
-- Reduce on device: after the tick loop, compute `P(home)`, `P(draw)`, `P(away)`, full correct-score grid (e.g., 8×8 histogram via `cp.bincount(score_a*8+score_b)`), over/under lines, and BTTS — return only these scalars/small arrays to host.
-- Keep a **NumPy CPU fallback** with identical code paths (CuPy and NumPy share API) — mandatory for CI and for validating GPU output (`cp.testing.assert_allclose` between backends at N=10k).
-- Benchmark with `cp.cuda.Event` timing, not `time.time()` (async launches lie).
+**Simulation model:** each iteration draws a number of shots for each team (from their shot-generation rate, adjusted for the opponent's shots-conceded rate and home advantage), converts a fraction of those to shots on target (the shot-on-target ratio), and converts a fraction of *those* to goals (the conversion rate). Run enough iterations (start at 100,000) to get a stable score distribution, then derive every market from it.
 
-**Calibration (do not skip):** simulate every historical fixture as-of its date, compare simulated probabilities to outcomes with **Brier score and log-loss**, and against the closing market line. Your Phase 1 Poisson model is the benchmark to beat — if the Markov engine doesn't beat Poisson on log-loss, the extra state structure isn't earning its complexity yet.
+**Build steps:**
 
-**Acceptance criteria:** 100k sims <1.5s wall-clock (device-timed); CPU/GPU parity test passes; backtest log-loss ≤ Poisson baseline on a held-out season.
+1. **NumPy reference simulator.** Readable, correct, vectorised across iterations (not a per-iteration Python loop) — this *is* the implementation until benchmarking says otherwise, not a placeholder for one.
+2. **Analytic correctness tests.** Degenerate inputs with closed-form answers (zero shot rate, certain conversion, identical teams) to pin the simulator's behaviour before trusting it on real fixtures.
+3. **Derive every market** — 1X2, over/under lines, both-teams-to-score, and the full correct-score grid — from the simulated distribution, and check they're mutually consistent (e.g. the correct-score grid sums to the same home-win probability as the direct 1X2 calculation).
+4. **Standard error reporting.** Attach a Monte Carlo standard error to every probability (`SimResult` already carries this — `P0-11`) and flag any market too noisy to act on, notably exotic correct scores at realistic iteration counts.
+5. **CPU throughput benchmark.** Measure how long 100,000 iterations of *this* model actually take — it has a far smaller state space than the original zone-transition design (no per-tick possession loop, no pitch grid), so there's a real chance CPU alone is fast enough for the whole project's needs.
+6. **GPU port — only if the benchmark says so.** If throughput genuinely constrains the roadmap, the original branch-free vectorization approach still applies and is worth preserving here for that day:
+
+   ```python
+   # shapes: everything (N,) where N = 100_000; states are int8/float32
+   u = cp.random.random((N, 3), dtype=cp.float32)
+   shots     = cp.random.poisson(shot_rate[team], size=N)
+   on_target = cp.random.binomial(shots, on_target_ratio[team])
+   goals     = cp.random.binomial(on_target, conversion_rate[team])
+   ```
+
+   Every conditional becomes a boolean mask or a vectorised distribution draw — never a per-thread `if` — and a NumPy/CuPy parity test (`cp.testing.assert_allclose` at N=10k) stays mandatory if this ever gets built, exactly as it would have under the original design.
+
+**Calibration (do not skip):** simulate every historical fixture as-of its date, compare to outcomes with Brier score and log-loss, and against de-vigged closing odds. The Phase 1 Poisson model is the benchmark to beat — if this doesn't beat Poisson on log-loss, the extra structure isn't earning its complexity yet, and that's a legitimate place to stop (`P2-16`).
+
+**Acceptance criteria:** simulated score distributions match observed distributions on historical data; all analytic test cases match within Monte Carlo error; derived markets are mutually consistent; the CPU-vs-GPU decision is made from a recorded benchmark, not a guess; walk-forward log-loss against both the Poisson baseline and closing odds is reported per division.
 
 ---
 
 ### Module 4 — Odds Aggregation & Edge Detection
+
+> **Gated on Phase 2.** Nothing in this module starts until the Phase 2 gate (`P2-16`) has passed — everything here costs money or ongoing effort, and is only worth building on top of a model that has already beaten closing prices offline.
 
 **Goal:** turn multi-bookmaker prices and the model's fair odds into filtered, timestamped value-bet signals, priced against what a user can actually take at their own bookmaker — not an exchange most of them don't hold an account on.
 
@@ -285,7 +273,6 @@ Every conditional becomes a boolean mask multiplied/added in — warps never div
 
 **Acceptance criteria:** ledger invariants (`balance = starting bankroll + settled returns − staked amounts`) hold under 10k randomised, property-tested orderings; a logged bet can differ from its originating signal and still settle correctly; the 30-day validation trial produces a go/no-go report driven by CLV, not by simulated profit.
 
-
 ---
 
 ### Module 6 — App & Interface
@@ -308,31 +295,35 @@ Every conditional becomes a boolean mask multiplied/added in — warps never div
 
 ## Part 5 — Roadmap & Milestones
 
-### Phase 1 — Data Foundation & Poisson Baseline (Weeks 1–3)
-- Scaffold repo, contracts package, config, logging, CI (ruff + mypy + pytest).
-- Build ingestion workers; load ≥5 seasons of EPL data (StatsBomb open data + one live-capable API).
-- Implement Dixon-Coles-adjusted Poisson model (attack/defence strengths, home advantage, time decay) as the analytical baseline.
-- **Milestone:** backtest report — Poisson log-loss/Brier on a held-out season, vs. market closing prices.
+### Phase 1 — Offline Backtest & Baseline Model
+- Everything runs on downloaded CSVs. No APIs, no live data, no spending — the point is to find out whether a model can beat bookmaker closing prices before building any infrastructure to act on one.
+- Archive football-data.co.uk (E0–E4), load into DuckDB, audit column coverage per era, canonicalise club names across promotion/relegation, decide on Fjelstul historical depth, produce a data quality report.
+- Walk-forward Dixon-Coles-adjusted Poisson (attack/defence strengths, home advantage, time decay), with a deliberate leakage test that must fail loudly.
+- Benchmark against de-vigged closing odds (Pinnacle preferred): log-loss, Brier score, a simulated betting backtest, line-movement-as-CLV-proxy, sensitivity across divisions/seasons/thresholds, and overfitting controls via a held-out set touched once.
+- **Milestone (`P1-18`):** does the baseline beat closing odds anywhere, and by how much — reported honestly even if the answer is no, since that's the more likely outcome and still a useful finding.
 
-### Phase 2 — GPU Simulation Engine (Weeks 4–7)
-- Zone-transition state matrices (Module 2) with shrinkage estimation.
-- NumPy reference simulator → CuPy port → benchmark and optimize to <1.5s/100k.
-- CPU/GPU parity tests; calibration backtest vs. Phase 1 baseline.
-- Build the Module 6 service layer (`M6-01`–`M6-05`) in parallel, so the app has something real to talk to once Phase 3 produces signals.
-- **Milestone:** Markov-MC beats Poisson on held-out log-loss, at target throughput.
+### Phase 2 — Shot-Based Simulation Model
+- Open data has no event coordinates, so the zone-transition Markov design isn't buildable here — shots and shots-on-target support a meaningfully richer model than Poisson without needing them.
+- Shot-generation rates, shot-quality proxy (no xG), contextual features, feature ablation (Module 2); a NumPy Monte Carlo simulator with analytic correctness tests, full market derivation, and standard-error reporting (Module 3).
+- A CPU throughput benchmark decides the GPU question on evidence — a GPU port happens only if that benchmark says it's needed, not by default.
+- Build the Module 6 service layer (`M6-01`–`M6-05`) in parallel, so the app has something real to talk to once Phase 3 (if it happens) produces signals.
+- Walk-forward backtest against the Phase 1 Poisson baseline and against closing odds, broken out per division — lower divisions attract less bookmaker attention and may be where any edge actually lives.
+- **Milestone (`P2-16`):** does the model beat closing odds on held-out data, in any division? This decides whether Phase 3 happens at all, and stopping here is an acceptable outcome, not a failure.
 
-### Phase 3 — Odds Aggregation, De-Vig & Validation Trial (Weeks 8–13)
+### Phase 3 — Odds Aggregation, De-Vig & Validation Trial
+> Gated on Phase 2 (`P2-16`) passing. Everything here costs money or ongoing effort and is only worth building on a model that already beat closing prices offline.
 - Multi-bookmaker odds polling, provider normalisation, and a read-only Betfair reference price; multiplicative + Shin de-vig; best-price EV filter against what a user can actually take; signal log.
 - Stake guidance (pounds, not a fraction), a simulated track record engine, manual bet logging, per-user ledger, automatic settlement.
 - Build the core app screens (`M6-06`–`M6-14`) and the safety/comprehension layer (`M6-15`–`M6-22`) alongside this phase, so the trial is monitored through the app rather than through logs.
-- Run the full value loop across a 30-day EPL window, recording simulated results only — no real money from anyone.
+- Run the full value loop across a 30-day window, recording simulated results only — no real money from anyone.
 - **Milestone:** trial report — signal count, average edge at flagging, CLV distribution, simulated returns and drawdown. Go/no-go gate: positive mean CLV, not simulated profit, is the criterion for sharing the app with anyone.
 
-### Phase 4 — Rollout & Hardening (Weeks 14+)
+### Phase 4 — Rollout & Hardening
 - Notification delivery (push, email, or Telegram) with per-user alert preferences and quiet hours, since a tool that only helps when someone is actively looking at it will mostly not help.
 - Bookmaker and league coverage expansion, driven by what your actual users hold accounts on and want covered.
 - Deployment somewhere your friends can reach it, with automated backups and uptime monitoring.
 - Friends rollout: onboard users one at a time, watch how they use it, collect feedback in a structured way.
+- Reconsider live match/event ingestion here if it earns its place — richer, fresher features (confirmed lineups, current-season form) matter more once the model is actually being acted on, in a way they didn't during the offline validation phases.
 - **Milestone:** three users have completed a full week on the app and been debriefed, with no unhandled outages.
 
 ### Ongoing analytics track (all phases)
@@ -342,8 +333,9 @@ Every conditional becomes a boolean mask multiplied/added in — warps never div
 
 ## Part 6 — Key Risks & Honest Caveats
 
-- **Edge is the hard part, not the engineering.** Exchange closing prices on EPL 1X2 markets are extremely efficient, and bookmaker prices are built on top of that efficiency plus their own margin. A well-built system with no genuine edge just produces signals that don't beat the bookmaker's margin over time — you find this out from CLV, not from anyone's bank balance, and finding it out early and cheaply, before the app is shared with anyone, is the entire point of the Phase 3 gate.
-- **Data quality dominates model sophistication.** Confirmed lineups ~1hr before kickoff move prices more than anything in your feature set; if your lineup feed is slower than the bookmakers', any "edge" you're flagging is already gone by the time a user could act on it.
+- **The most likely outcome is that the offline model doesn't beat the market.** EPL closing prices are extremely efficient, and lower-effort proxies (Poisson, shot-based Monte Carlo) beating them is the exception, not the expectation. The Phase 1 and Phase 2 gates exist specifically to find this out for free, before any live infrastructure, odds subscription, or real money is involved — treat a "no" at either gate as the project working correctly, not failing.
+- **Historical CSV licensing.** football-data.co.uk's terms and openfootball's public-domain data are fine for personal analysis, but check redistribution terms before sharing derived output; the optional Fjelstul database is explicitly CC BY-SA 4.0 share-alike, which has real consequences if it ends up in anything you distribute.
+- **Data quality dominates model sophistication — even offline.** Column coverage varies by season and division; a model quietly trained on a mix of eras with different available features (odds columns, shot data) can look better calibrated than it is. The column-availability audit (`P1-03`) exists to catch this before it contaminates a backtest.
 - **Monte Carlo SE:** at N=100k, a 50% probability has SE ≈ 0.16% — fine. But rare events (e.g., 5-3 correct score) have huge relative error; don't flag exotic markets off raw simulation counts without smoothing, and say so honestly in the confidence indicator rather than hiding it.
 - **Bookmaker account restrictions.** Bookmakers routinely limit stakes or close the accounts of customers who consistently win — this is standard, well-known industry practice, not a hypothetical edge case. It's a real limit on how useful this tool can be to any one user over time, and users should be told this plainly before they start (`M6-20`), not discover it after their account gets restricted.
 - **Odds data licensing & redistribution.** Commercial odds APIs commonly restrict redistributing derived data or signals to third parties — confirm this explicitly before showing anything to friends (`OPS-07`), and don't scrape bookmaker sites directly as a substitute, since that almost always breaches their terms outright.

@@ -6,7 +6,7 @@ Every line below is a single tickable task. Format is stable and machine-parseab
 **Format:** `- [ ] \`ID\` **Title** — body / done-when.`
 Do not change the backticks, bold markers, or the em-dash separator if you intend to run the importer.
 
-Progress: 14 / 110 complete. (Phase 0 complete — foundations and contracts done.)
+Progress: 14 / 107 complete. (Phase 0 complete. Phase 1 runs entirely offline on downloaded CSVs.)
 
 ---
 
@@ -26,72 +26,85 @@ Progress: 14 / 110 complete. (Phase 0 complete — foundations and contracts don
 ### Data Contracts {labels: phase-0, contracts}
 
 - [x] `P0-09` **Contracts: events** — `RawMatchEvent`, `PlayerMatchStat`, `Lineup`, `RefereeProfile` as Pydantic v2 models with field validators. Done when: models reject malformed rows in unit tests.
-- [x] `P0-10` **Contracts: state** — `TeamStateMatrix`, `PlayerVector`, including shape and simplex constraints expressed as validators. Done when: a non-normalised transition matrix raises a validation error.
+- [x] `P0-10` **Contracts: state** — `TeamStateMatrix` (a per-team shot-generation profile — no zone-transition matrix, since offline CSV data has no event coordinates) and `PlayerVector`, with bounds expressed as validators. Done when: a shot-quality ratio outside [0, 1] raises a validation error.
 - [x] `P0-11` **Contracts: simulation** — `SimRequest`, `SimResult`, `FairOdds`, carrying Monte Carlo standard error alongside every probability. Done when: `SimResult` probabilities are asserted to sum to 1 within tolerance.
 - [x] `P0-12` **Contracts: market** — `OddsTick`, `DeviggedMarket`, `EVSignal` with explicit source and timestamp fields for staleness checks. Done when: models round-trip through JSON without loss.
-- [x] `P0-13` **Contracts: execution** — `LoggedBet`, `SimulatedSignalResult`, `LedgerEntry`, `Settlement` (no automated order/fill shape — there's no order book in this design) with a strict status enum and monetary values as `Decimal`. Done when: float money is impossible by construction.
+- [x] `P0-13` **Contracts: execution** — `LoggedBet`, `SimulatedSignalResult`, `LedgerEntry`, `Settlement` (no automated order/fill shape — there is no order book in this design) with a strict status enum and monetary values as `Decimal`. Done when: float money is impossible by construction.
 - [x] `P0-14` **Contract-to-DuckDB table generator** — Utility that derives table DDL from Pydantic models, plus a round-trip test writing and reading every contract type. Done when: schema drift between models and tables is caught by a test.
 
 ---
 
-## Phase 1 — Data Foundation & Poisson Baseline {milestone: Phase 1 — Data & Poisson Baseline}
+## Phase 1 — Offline Backtest & Baseline Model {milestone: Phase 1 — Offline Backtest}
 
-### Module 1 — Ingestion & Storage {labels: phase-1, module-1, data}
+> Everything here runs on downloaded CSV files. No APIs, no live data, no spending.
+> The point of this phase is to find out whether a model can beat bookmaker closing prices
+> before you build any infrastructure to act on one.
 
-- [ ] `P1-01` **Provider plugin interface** — Abstract `IngestWorker` base class defining `fetch()`, `parse()` and `watermark_key()` so each data source is a drop-in plugin. Done when: two providers implement it without changing core code.
-- [ ] `P1-02` **Rate limiter and retry utility** — Token-bucket limiter per provider plus `tenacity` exponential backoff with jitter and an `asyncio.Semaphore` concurrency cap. Done when: a simulated 429 storm is handled without data loss.
-- [ ] `P1-03` **StatsBomb open-data loader** — Ingest free historical event data for development and backtesting before paying for a live feed. Done when: event-level data for at least one full competition is queryable.
-- [ ] `P1-04` **Live-capable fixtures and results provider** — Integrate football-data.org or API-Football for fixtures, scores and full-time results. Done when: today's and next week's EPL fixtures land in `core_fixtures`.
-- [ ] `P1-05` **Lineups and referee ingestion** — Poll confirmed starting XIs (they publish around one hour before kickoff) and referee assignment/tendency data. Done when: confirmed lineups are stored with the timestamp they became available.
-- [ ] `P1-06` **Raw archive and core upsert layer** — Write verbatim responses to `raw_*` tables and validated contracts to `core_*` using `INSERT ... ON CONFLICT DO UPDATE` keyed on `(provider, match_id, event_seq)`. Done when: re-running ingestion produces zero duplicate rows.
-- [ ] `P1-07` **Watermark and resume mechanism** — `ingest_watermark` table tracking each provider's cursor so a killed worker resumes cleanly. Done when: SIGKILL mid-backfill then restart loses nothing and repeats nothing.
-- [ ] `P1-08` **Backfill five or more EPL seasons** — Run the full historical load and produce a data quality report covering null rates, missing fixtures, duplicate events and xG coverage. Done when: the report shows no unexplained gaps.
-- [ ] `P1-09` **Scheduler entrypoint for the slow loop** — `scripts/run_ingest.py` driving APScheduler jobs at appropriate cadences per provider. Done when: it runs unattended for 48 hours without intervention.
-- [ ] `P1-10` **Ingestion test suite** — Fixture-based replay tests using recorded API responses, plus an explicit idempotency test. Done when: tests run offline with no network access.
+### Data Assembly {labels: phase-1, data, offline}
 
-### Poisson Baseline Model {labels: phase-1, modelling}
+- [ ] `P1-01` **Archive the football-data.co.uk CSVs** — Fetch script pulling E0 to E4 (Premier League down to Conference) across as many seasons as are available, saved to a local data directory with checksums so results stay reproducible. Done when: the same archive can be rebuilt from scratch by one command.
+- [ ] `P1-02` **Load into DuckDB** — Typed schema, one row per match, with division and season as first-class columns. Done when: every archived CSV loads without type coercion warnings.
+- [ ] `P1-03` **Column availability audit** — Map exactly which seasons carry shots, shots on target, corners, cards and referee, and which carry closing odds columns. Older seasons are missing several of these. Done when: a coverage table shows what is usable for which period.
+- [ ] `P1-04` **Club name canonicalisation** — Team names vary across sources and seasons. Build a mapping to canonical club IDs using openfootball's public-domain naming as a reference, with a manual override table, handling promotion and relegation between divisions. Done when: a club can be tracked continuously across divisions and decades.
+- [ ] `P1-05` **Optional: Fjelstul historical depth** — Import the Fjelstul English Football Database for long-run history and full EFL coverage back to 1888, useful for team-strength priors. Note the CC BY-SA 4.0 share-alike licence before building on it. Done when: it is either integrated or explicitly ruled out, with the reason recorded.
+- [ ] `P1-06` **Data quality report** — Nulls, impossible values, duplicate fixtures, wrong match counts per season, and season boundary errors. Done when: every anomaly is either fixed or documented as known.
 
-- [ ] `P1-11` **Attack and defence strength estimation** — Fit per-team attack/defence coefficients and home advantage by maximum likelihood, with exponential time decay (half-life around ten matches). Done when: coefficients are stable and interpretable across seasons.
-- [ ] `P1-12` **Dixon-Coles low-score correction** — Apply the dependency adjustment for 0-0, 1-0, 0-1 and 1-1 scorelines. Done when: fitted low-score frequencies match empirical frequencies.
-- [ ] `P1-13` **Score matrix to market probabilities** — Convert the bivariate score grid into 1X2, over/under and both-teams-to-score probabilities. Done when: derived markets are internally consistent and sum correctly.
-- [ ] `P1-14` **Walk-forward backtest harness** — As-of-date evaluation that guarantees no future data leaks into any fitted parameter. Done when: a leakage test with a deliberately shuffled date column fails loudly.
-- [ ] `P1-15` **Calibration metrics module** — Log-loss, Brier score and reliability curves, comparable across models. Done when: metrics are reproducible from stored predictions alone.
-- [ ] `P1-16` **Phase 1 milestone report** — Poisson performance on a held-out season versus market closing prices. Done when: the report is committed to `docs/reports/` with the gap to market quantified.
+### Baseline Model {labels: phase-1, modelling}
+
+- [ ] `P1-07` **Walk-forward harness** — As-of-date evaluation where every parameter is fitted only on matches played before the fixture being predicted. Include a deliberate leakage test that must fail loudly. Done when: shuffling the date column breaks the backtest.
+- [ ] `P1-08` **Poisson attack and defence strengths** — Fit per-team scoring and conceding rates plus home advantage, with exponential time decay on match age. Done when: coefficients are stable and sensible across seasons.
+- [ ] `P1-09` **Dixon-Coles correction** — Adjust the dependency between low scorelines, where a plain Poisson model is known to be wrong. Done when: fitted 0-0, 1-0, 0-1 and 1-1 frequencies match observed frequencies.
+- [ ] `P1-10` **Derive market probabilities** — Convert the score grid into 1X2 and over/under 2.5 probabilities, matching the markets the CSVs carry odds for. Done when: derived probabilities are internally consistent.
+- [ ] `P1-11` **Promoted and relegated team handling** — Newly promoted clubs have no history in their new division. Decide and implement how their strength is initialised, since getting this wrong distorts every August. Done when: promoted-team predictions are no worse than league average in their first ten matches.
+
+### Benchmarking Against the Market {labels: phase-1, evaluation}
+
+- [ ] `P1-12` **De-vig the closing odds** — Strip bookmaker margin from closing prices to get the market's implied true probability. Prefer Pinnacle where available, as the sharpest benchmark; fall back to the market average column. Done when: de-vigged probabilities sum to 1 and are stored alongside each match.
+- [ ] `P1-13` **Accuracy metrics** — Log-loss, Brier score and calibration curves for the model and for the closing odds, computed on identical matches. Done when: the two are directly comparable on one chart.
+- [ ] `P1-14` **Simulated betting backtest** — Apply an edge threshold, size with flat stakes and with fractional Kelly, settle against results, and report returns and maximum drawdown. Bookmakers take no commission, so returns are gross of nothing. Done when: results are reproducible from the archive alone.
+- [ ] `P1-15` **Line movement analysis** — The CSVs carry both opening and closing odds. Check whether prices moved toward your selections between the two, as a proxy for closing line value. Done when: movement is reported separately from profit.
+- [ ] `P1-16` **Sensitivity analysis** — Does any result hold across divisions, across seasons, and across edge thresholds, or does it depend on one league in one period? Done when: the answer is a table, not an anecdote.
+- [ ] `P1-17` **Overfitting controls** — Hold out the most recent seasons entirely and touch them once. Count how many tuning decisions were made against the development set. Done when: the held-out result is reported separately and honestly.
+- [ ] `P1-18` **Phase 1 gate report** — Does the baseline beat closing odds anywhere, and by how much? Done when: the report states plainly whether it does not, which is the most likely outcome and is still a useful finding.
 
 ---
 
-## Phase 2 — State Matrices & GPU Simulation {milestone: Phase 2 — GPU Simulation Engine}
+## Phase 2 — Shot-Based Simulation Model {milestone: Phase 2 — Shot-Based Simulation}
 
-### Module 2 — Feature & State Matrices {labels: phase-2, module-2, features}
+> Open data has no event coordinates, so the zone-transition Markov model is not buildable.
+> Shots and shots on target are available, and support a meaningfully richer model than Poisson.
 
-- [ ] `P2-01` **Possession chain reconstruction** — Rebuild continuous possession sequences from the raw event stream, handling set pieces, stoppages and substitutions. Done when: chain lengths and counts match published match statistics within tolerance.
-- [ ] `P2-02` **Zone grid definition and event mapping** — Choose the grid (start with three thirds, optionally 3x3 lanes) and map every event coordinate to a zone. Done when: zone occupancy distributions look sane against pitch heat maps.
-- [ ] `P2-03` **Transition matrix estimation** — Per-team zone-to-zone transition probabilities from possession chains. Done when: every row is a valid simplex.
-- [ ] `P2-04` **Shot and conversion vectors** — P(shot | zone) and P(goal | shot, zone), anchored on xG rather than raw conversion. Done when: implied goals per match reconcile with actual goals per match.
-- [ ] `P2-05` **Turnover and defensive pressure matrix** — P(possession lost in zone) as a function of the opponent's defensive intensity in that zone. Done when: strong pressing teams are visibly separated from passive teams.
-- [ ] `P2-06` **Fatigue decay fitting** — Fit a multiplicative decay on pressing and turnover parameters against match minute, per team. Done when: fitted second-half deltas match observed deltas.
-- [ ] `P2-07` **Empirical-Bayes shrinkage and time weighting** — Shrink every team parameter toward the league prior weighted by sample size (tune k in the 300-600 possession range) with exponential recency weighting. Done when: out-of-sample log-loss improves versus unshrunk estimates.
-- [ ] `P2-08` **Context modifiers** — Home advantage, rest days, lineup-strength delta against the season-typical XI, and referee foul/card tendency. Done when: each modifier is individually ablatable via config.
-- [ ] `P2-09` **State matrix validation** — `StateMatrixBuilder.validate()` asserting shapes, simplex rows and parameter bounds before anything reaches the GPU. Done when: injected corrupt matrices are caught at build time, not at simulation time.
-- [ ] `P2-10` **Materialise and benchmark state matrices** — Write `mart_state_matrices` as fixed-shape float32 arrays keyed by team and as-of date. Done when: any (team, date) snapshot materialises in under 50ms.
+### Model {labels: phase-2, module-2, modelling}
 
-### Module 3 — GPU Simulation Engine {labels: phase-2, module-3, gpu}
+- [ ] `P2-01` **Shot generation rates** — Per-team rates of shots created and conceded, time-decayed and shrunk toward the division mean by sample size. Done when: out-of-sample shot predictions beat a naive league-average model.
+- [ ] `P2-02` **Shot quality proxy** — Without xG, estimate shot quality from the shots-on-target ratio and conversion rate, shrunk heavily since conversion is noisy. Done when: implied goals reconcile with actual goals per team per season.
+- [ ] `P2-03` **Contextual features** — Home advantage, rest days, and referee tendencies where the data supports them. Done when: each feature can be switched off individually.
+- [ ] `P2-04` **Feature ablation framework** — Measure what each feature contributes to out-of-sample accuracy, so nothing survives on intuition alone. Done when: features that add nothing are removed.
 
-- [ ] `P2-11` **NumPy reference simulator** — Readable, correct, single-threaded tick-loop implementation of the Markov possession model. Done when: it produces sensible 1X2 probabilities for a known fixture.
-- [ ] `P2-12` **Analytic correctness tests** — Degenerate inputs with closed-form answers (zero shot probability, certain conversion, symmetric teams) to pin the simulator's behaviour. Done when: all analytic cases match within Monte Carlo error.
-- [ ] `P2-13` **CuPy port of the tick kernel** — Branch-free vectorised implementation using boolean masks and arithmetic instead of any per-thread conditional. Done when: no `if` statement exists inside the tick loop.
-- [ ] `P2-14` **RNG strategy** — Philox generator with a block-generation scheme sized against the 12GB VRAM budget; decide between per-tick and pre-generated blocks by measurement. Done when: RNG cost is a measured, documented fraction of total runtime.
-- [ ] `P2-15` **Inverse-CDF categorical sampling** — Vectorised zone-transition sampling from precomputed cumulative transition matrices. Done when: sampled zone frequencies match the input matrix.
-- [ ] `P2-16` **On-device reductions** — Compute 1X2, an 8x8 correct-score histogram, over/under lines and BTTS entirely on the GPU, returning only small arrays. Done when: host receives kilobytes, not megabytes, per fixture.
-- [ ] `P2-17` **CPU/GPU parity test** — Assert NumPy and CuPy backends agree within Monte Carlo tolerance at N=10,000 with a fixed seed. Done when: the test is part of the GPU-marked CI job.
-- [ ] `P2-18` **Benchmark and optimise to target** — Time with CUDA events (not wall clock) and tune until 100,000 full-match simulations complete in under 1.5 seconds. Done when: the benchmark is committed and reproducibly under target.
-- [ ] `P2-19` **VRAM residency and transfer minimisation** — Keep team state matrices persistently on device; stream only lineup updates up and scalar summaries down. Done when: profiling shows PCIe traffic is negligible per run.
-- [ ] `P2-20` **Monte Carlo standard error reporting** — Attach an SE to every returned probability and flag markets where relative error is too high to bet (notably exotic correct scores). Done when: `SimResult` consumers can filter on SE.
-- [ ] `P2-21` **Phase 2 gate report** — Walk-forward backtest of the Markov-Monte Carlo engine against the Poisson baseline on held-out data. Done when: the report shows Markov-MC log-loss is at or below baseline, or documents why the extra complexity is not yet earning its keep.
+### Simulation {labels: phase-2, module-3, simulation}
+
+- [ ] `P2-05` **Monte Carlo simulator in NumPy** — Simulate each match as shots generated, converted to shots on target, converted to goals, across many iterations. Done when: simulated score distributions match observed distributions on historical data.
+- [ ] `P2-06` **Analytic correctness tests** — Degenerate inputs with known answers to pin the simulator's behaviour. Done when: all cases match within Monte Carlo error.
+- [ ] `P2-07` **Derive all markets** — 1X2, over/under lines, both teams to score and correct score from the simulated distribution. Done when: derived markets are consistent with each other.
+- [ ] `P2-08` **Standard error reporting** — Attach a Monte Carlo error to every probability and flag any market too noisy to act on. Done when: exotic markets are automatically flagged as low confidence.
+- [ ] `P2-09` **CPU throughput benchmark** — Measure how long 100,000 iterations actually take on this simpler model. Done when: the timing is recorded and the GPU decision is made on evidence.
+- [ ] `P2-10` **Optional CuPy port** — Only if CPU throughput turns out to be a real constraint. A shot-based model has a small state space and may not need a GPU at all. Done when: either ported and benchmarked, or explicitly deferred with the reason recorded.
+
+### Validation {labels: phase-2, evaluation}
+
+- [ ] `P2-11` **Walk-forward backtest against the Poisson baseline** — Same harness, same matches, same metrics. Done when: the comparison is like for like.
+- [ ] `P2-12` **Benchmark against closing odds** — Log-loss and Brier score versus the de-vigged market, on the held-out seasons. Done when: the gap to the market is quantified.
+- [ ] `P2-13` **Calibration by market type** — Where is the model well calibrated and where is it not? Done when: reliability curves exist per market.
+- [ ] `P2-14` **Simulated betting backtest with realistic constraints** — Apply an edge threshold, realistic stake limits, and only prices that were actually quoted. Done when: returns and drawdown are reported on held-out data only.
+- [ ] `P2-15` **Division comparison** — Run the same evaluation on the Premier League, Championship, League One and League Two separately. Lower divisions attract less bookmaker attention and may be where any edge lives. Done when: results are broken out per division.
+- [ ] `P2-16` **Phase 2 gate report and go/no-go** — Does the model beat closing odds on held-out data in any division? Done when: the decision to build the live pipeline in Phase 3 rests on this answer, and stopping here is treated as an acceptable outcome.
 
 ---
 
 ## Phase 3 — Odds Comparison & Value Detection {milestone: Phase 3 — Odds & Value Detection}
+
+> Do not start this phase unless the Phase 2 gate (P2-16) passed. Everything here costs money
+> or time and is only worth building on top of a model that beat closing prices offline.
 
 ### Module 4 — Odds Aggregation & Edge Detection {labels: phase-3, module-4, market}
 

@@ -1,8 +1,16 @@
-"""State-matrix contracts: TeamStateMatrix, PlayerVector. These are the
-fixed-shape numeric tensors the GPU simulation engine consumes; shape and
-simplex constraints are enforced here so a malformed feature never reaches
-the simulator — the roadmap calls this validator "the thing that catches
-90% of feature bugs before they reach the GPU" (Module 2).
+"""State contracts: TeamStateMatrix, PlayerVector.
+
+TeamStateMatrix carries the shot-generation profile the Phase 2 Monte
+Carlo model consumes (roadmap Module 2/3): free CSV data has no event
+coordinates, so there is no pitch-zone transition matrix to estimate —
+the state is a small set of per-team rates and ratios instead, each
+independently ablatable (P2-03/P2-04). This replaces an earlier
+zone-transition design built for a GPU Markov engine that assumed
+event-level data this project doesn't have in its offline phase.
+
+PlayerVector is unused for now — lineups aren't ingested in the offline
+phase either — but is left as-is for when live data (and therefore
+per-player features) returns.
 """
 
 from __future__ import annotations
@@ -12,62 +20,28 @@ from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-SIMPLEX_TOLERANCE = 1e-6
-
 
 class TeamStateMatrix(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     team_id: str
     as_of_date: date
-    zone_count: Annotated[int, Field(ge=1)]
+    division: str  # e.g. "E0" — bookmaker attention, and any edge, varies by division
 
-    # zone_count x zone_count: transition_matrix[i] is the probability
-    # distribution over the next zone given current zone i. Every row must
-    # be a simplex (non-negative, sums to 1).
-    transition_matrix: list[list[float]]
-    # P(shot this tick | zone) for each zone.
-    shot_vector: list[float]
-    # P(goal | shot, zone) for each zone, anchored on xG.
-    conversion_vector: list[float]
-    # P(possession lost | zone), driven by the opponent's defensive
-    # pressure in that zone.
-    turnover_vector: list[float]
+    # P2-01: shot generation, time-decayed and shrunk toward the division mean.
+    shots_for_per_match: Annotated[float, Field(ge=0.0)]
+    shots_against_per_match: Annotated[float, Field(ge=0.0)]
 
-    fatigue_decay_rate: Annotated[float, Field(ge=0.0, le=1.0)] = 0.0
+    # P2-02: shot quality proxy in place of xG, which free data doesn't carry.
+    # Of this team's own shots: the fraction on target, and of those, the
+    # fraction converted to goals.
+    shot_on_target_ratio: Annotated[float, Field(ge=0.0, le=1.0)]
+    conversion_rate: Annotated[float, Field(ge=0.0, le=1.0)]
+
+    # P2-03: contextual modifiers.
     home_advantage: Annotated[float, Field(gt=0.0)] = 1.0
     rest_days: Annotated[int, Field(ge=0)] = 7
-    lineup_strength_delta: float = 0.0
     referee_card_tendency: Annotated[float, Field(ge=0.0)] = 0.0
-
-    @model_validator(mode="after")
-    def vectors_match_zone_count(self) -> TeamStateMatrix:
-        z = self.zone_count
-        if len(self.transition_matrix) != z or any(len(row) != z for row in self.transition_matrix):
-            raise ValueError(f"transition_matrix must be {z}x{z}")
-        for name, vec in (
-            ("shot_vector", self.shot_vector),
-            ("conversion_vector", self.conversion_vector),
-            ("turnover_vector", self.turnover_vector),
-        ):
-            if len(vec) != z:
-                raise ValueError(f"{name} must have length {z}, got {len(vec)}")
-            if any(not (0.0 <= value <= 1.0) for value in vec):
-                raise ValueError(f"{name} values must all be within [0, 1]")
-        return self
-
-    @model_validator(mode="after")
-    def transition_rows_are_simplexes(self) -> TeamStateMatrix:
-        for i, row in enumerate(self.transition_matrix):
-            if any(value < 0.0 for value in row):
-                raise ValueError(f"transition_matrix row {i} has a negative probability")
-            total = sum(row)
-            if abs(total - 1.0) > SIMPLEX_TOLERANCE:
-                raise ValueError(
-                    f"transition_matrix row {i} sums to {total}, not 1 "
-                    f"(tolerance {SIMPLEX_TOLERANCE})"
-                )
-        return self
 
 
 class PlayerVector(BaseModel):

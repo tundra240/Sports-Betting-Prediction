@@ -6,64 +6,55 @@ from pydantic import ValidationError
 from footquant.contracts.state import PlayerVector, TeamStateMatrix
 
 
-def _matrix(**overrides: object) -> TeamStateMatrix:
+def _team_state(**overrides: object) -> TeamStateMatrix:
     defaults: dict[str, object] = {
         "team_id": "T1",
         "as_of_date": date(2026, 1, 1),
-        "zone_count": 3,
-        "transition_matrix": [
-            [0.5, 0.3, 0.2],
-            [0.2, 0.5, 0.3],
-            [0.1, 0.2, 0.7],
-        ],
-        "shot_vector": [0.01, 0.05, 0.2],
-        "conversion_vector": [0.0, 0.1, 0.3],
-        "turnover_vector": [0.1, 0.15, 0.2],
+        "division": "E0",
+        "shots_for_per_match": 13.5,
+        "shots_against_per_match": 10.2,
+        "shot_on_target_ratio": 0.35,
+        "conversion_rate": 0.28,
     }
     defaults.update(overrides)
     return TeamStateMatrix.model_validate(defaults)
 
 
-def test_valid_matrix_round_trips() -> None:
-    matrix = _matrix()
-    assert matrix.zone_count == 3
+def test_valid_team_state_round_trips() -> None:
+    state = _team_state()
+    assert state.division == "E0"
 
 
-def test_non_normalised_transition_row_raises() -> None:
-    with pytest.raises(ValidationError, match="sums to"):
-        _matrix(
-            transition_matrix=[
-                [0.5, 0.3, 0.3],  # sums to 1.1, not a simplex
-                [0.2, 0.5, 0.3],
-                [0.1, 0.2, 0.7],
-            ]
-        )
-
-
-def test_negative_transition_probability_raises() -> None:
+def test_shot_on_target_ratio_above_one_raises() -> None:
     with pytest.raises(ValidationError):
-        _matrix(
-            transition_matrix=[
-                [1.1, -0.1, 0.0],
-                [0.2, 0.5, 0.3],
-                [0.1, 0.2, 0.7],
-            ]
-        )
+        _team_state(shot_on_target_ratio=1.5)
 
 
-def test_wrong_shaped_transition_matrix_raises() -> None:
-    with pytest.raises(ValidationError, match="3x3"):
-        _matrix(transition_matrix=[[1.0, 0.0], [0.0, 1.0]])
+def test_conversion_rate_below_zero_raises() -> None:
+    with pytest.raises(ValidationError):
+        _team_state(conversion_rate=-0.1)
 
 
-def test_wrong_length_shot_vector_raises() -> None:
-    with pytest.raises(ValidationError, match="shot_vector"):
-        _matrix(shot_vector=[0.1, 0.2])
+def test_negative_shots_for_raises() -> None:
+    with pytest.raises(ValidationError):
+        _team_state(shots_for_per_match=-1.0)
 
 
-def test_shot_vector_value_out_of_range_raises() -> None:
-    with pytest.raises(ValidationError, match="within \\[0, 1\\]"):
-        _matrix(shot_vector=[0.1, 0.2, 1.5])
+def test_zero_home_advantage_raises() -> None:
+    with pytest.raises(ValidationError):
+        _team_state(home_advantage=0.0)
+
+
+def test_negative_rest_days_raises() -> None:
+    with pytest.raises(ValidationError):
+        _team_state(rest_days=-1)
+
+
+def test_context_modifiers_default_sensibly() -> None:
+    state = _team_state()
+    assert state.home_advantage == 1.0
+    assert state.rest_days == 7
+    assert state.referee_card_tendency == 0.0
 
 
 def test_player_vector_shape_mismatch_raises() -> None:
