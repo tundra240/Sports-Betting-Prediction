@@ -1,0 +1,8 @@
+# Risk and sizing parameters. No secrets belong in this file.
+
+kelly_fraction: 0.25 # fraction of full Kelly staked (0.25-0.50 per the roadmap)
+daily_stop_loss: 100.0
+per_bet_liability_cap: 20.0
+per_market_exposure_cap: 50.0
+min_stake: 2.0 # Betfair minimum exchange stake
+commission_rate: 0.02 # 2% on net market winnings

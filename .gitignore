@@ -1,0 +1,34 @@
+# Python
+__pycache__/
+*.pyc
+*.egg-info/
+build/
+dist/
+
+# uv / venv
+.venv/
+uv.lock.tmp
+
+# env & secrets
+.env
+*.env.local
+
+# data & databases (raw ingested data doesn't belong in git)
+*.duckdb
+*.duckdb.wal
+data/
+
+# tooling caches
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.hypothesis/
+
+# editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# notebooks checkpoints
+notebooks/.ipynb_checkpoints/

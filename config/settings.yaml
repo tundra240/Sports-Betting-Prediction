@@ -1,0 +1,8 @@
+# Non-secret application settings. API keys and credentials are never
+# stored here — they're read only from environment variables (see
+# .env.example), so this file is always safe to commit.
+
+mode: paper # paper | live — live also requires FOOTQUANT_LIVE_MODE_CONFIRM=true
+
+duckdb_path: data/footquant.duckdb
+log_level: INFO
