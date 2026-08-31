@@ -6,7 +6,7 @@ Every line below is a single tickable task. Format is stable and machine-parseab
 **Format:** `- [ ] \`ID\` **Title** — body / done-when.`
 Do not change the backticks, bold markers, or the em-dash separator if you intend to run the importer.
 
-Progress: 25 / 107 complete. (Phase 0 complete. Phase 1 data assembly and baseline model (P1-01..P1-11) complete.)
+Progress: 32 / 107 complete. (Phase 0 and Phase 1 complete. Phase 1 gate: the baseline does NOT beat closing odds — see docs/reports/phase1_gate_report.md. Proceeding to Phase 2 per the roadmap, which isn't blocked by this result.)
 
 ---
 
@@ -59,13 +59,13 @@ Progress: 25 / 107 complete. (Phase 0 complete. Phase 1 data assembly and baseli
 
 ### Benchmarking Against the Market {labels: phase-1, evaluation}
 
-- [ ] `P1-12` **De-vig the closing odds** — Strip bookmaker margin from closing prices to get the market's implied true probability. Prefer Pinnacle where available, as the sharpest benchmark; fall back to the market average column. Done when: de-vigged probabilities sum to 1 and are stored alongside each match.
-- [ ] `P1-13` **Accuracy metrics** — Log-loss, Brier score and calibration curves for the model and for the closing odds, computed on identical matches. Done when: the two are directly comparable on one chart.
-- [ ] `P1-14` **Simulated betting backtest** — Apply an edge threshold, size with flat stakes and with fractional Kelly, settle against results, and report returns and maximum drawdown. Bookmakers take no commission, so returns are gross of nothing. Done when: results are reproducible from the archive alone.
-- [ ] `P1-15` **Line movement analysis** — The CSVs carry both opening and closing odds. Check whether prices moved toward your selections between the two, as a proxy for closing line value. Done when: movement is reported separately from profit.
-- [ ] `P1-16` **Sensitivity analysis** — Does any result hold across divisions, across seasons, and across edge thresholds, or does it depend on one league in one period? Done when: the answer is a table, not an anecdote.
-- [ ] `P1-17` **Overfitting controls** — Hold out the most recent seasons entirely and touch them once. Count how many tuning decisions were made against the development set. Done when: the held-out result is reported separately and honestly.
-- [ ] `P1-18` **Phase 1 gate report** — Does the baseline beat closing odds anywhere, and by how much? Done when: the report states plainly whether it does not, which is the most likely outcome and is still a useful finding.
+- [x] `P1-12` **De-vig the closing odds** — Strip bookmaker margin from closing prices to get the market's implied true probability. Prefer Pinnacle where available, as the sharpest benchmark; fall back to the market average column. Done when: de-vigged probabilities sum to 1 and are stored alongside each match.
+- [x] `P1-13` **Accuracy metrics** — Log-loss, Brier score and calibration curves for the model and for the closing odds, computed on identical matches. Done when: the two are directly comparable on one chart.
+- [x] `P1-14` **Simulated betting backtest** — Apply an edge threshold, size with flat stakes and with fractional Kelly, settle against results, and report returns and maximum drawdown. Bookmakers take no commission, so returns are gross of nothing. Done when: results are reproducible from the archive alone.
+- [x] `P1-15` **Line movement analysis** — The CSVs carry both opening and closing odds. Check whether prices moved toward your selections between the two, as a proxy for closing line value. Done when: movement is reported separately from profit.
+- [x] `P1-16` **Sensitivity analysis** — Does any result hold across divisions, across seasons, and across edge thresholds, or does it depend on one league in one period? Done when: the answer is a table, not an anecdote.
+- [x] `P1-17` **Overfitting controls** — Hold out the most recent seasons entirely and touch them once. Count how many tuning decisions were made against the development set. Done when: the held-out result is reported separately and honestly.
+- [x] `P1-18` **Phase 1 gate report** — Does the baseline beat closing odds anywhere, and by how much? Done when: the report states plainly whether it does not, which is the most likely outcome and is still a useful finding. **Verdict: no, not anywhere** — see `docs/reports/phase1_gate_report.md`.
 
 ---
 
