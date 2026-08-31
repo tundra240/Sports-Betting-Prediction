@@ -6,7 +6,7 @@ Every line below is a single tickable task. Format is stable and machine-parseab
 **Format:** `- [ ] \`ID\` **Title** — body / done-when.`
 Do not change the backticks, bold markers, or the em-dash separator if you intend to run the importer.
 
-Progress: 20 / 107 complete. (Phase 0 complete. Phase 1 data assembly (P1-01..P1-06) complete — 66,860 matches archived and loaded.)
+Progress: 25 / 107 complete. (Phase 0 complete. Phase 1 data assembly and baseline model (P1-01..P1-11) complete.)
 
 ---
 
@@ -51,11 +51,11 @@ Progress: 20 / 107 complete. (Phase 0 complete. Phase 1 data assembly (P1-01..P1
 
 ### Baseline Model {labels: phase-1, modelling}
 
-- [ ] `P1-07` **Walk-forward harness** — As-of-date evaluation where every parameter is fitted only on matches played before the fixture being predicted. Include a deliberate leakage test that must fail loudly. Done when: shuffling the date column breaks the backtest.
-- [ ] `P1-08` **Poisson attack and defence strengths** — Fit per-team scoring and conceding rates plus home advantage, with exponential time decay on match age. Done when: coefficients are stable and sensible across seasons.
-- [ ] `P1-09` **Dixon-Coles correction** — Adjust the dependency between low scorelines, where a plain Poisson model is known to be wrong. Done when: fitted 0-0, 1-0, 0-1 and 1-1 frequencies match observed frequencies.
-- [ ] `P1-10` **Derive market probabilities** — Convert the score grid into 1X2 and over/under 2.5 probabilities, matching the markets the CSVs carry odds for. Done when: derived probabilities are internally consistent.
-- [ ] `P1-11` **Promoted and relegated team handling** — Newly promoted clubs have no history in their new division. Decide and implement how their strength is initialised, since getting this wrong distorts every August. Done when: promoted-team predictions are no worse than league average in their first ten matches.
+- [x] `P1-07` **Walk-forward harness** — As-of-date evaluation where every parameter is fitted only on matches played before the fixture being predicted. Include a deliberate leakage test that must fail loudly. Done when: shuffling the date column breaks the backtest.
+- [x] `P1-08` **Poisson attack and defence strengths** — Fit per-team scoring and conceding rates plus home advantage, with exponential time decay on match age. Done when: coefficients are stable and sensible across seasons.
+- [x] `P1-09` **Dixon-Coles correction** — Adjust the dependency between low scorelines, where a plain Poisson model is known to be wrong. Done when: fitted 0-0, 1-0, 0-1 and 1-1 frequencies match observed frequencies.
+- [x] `P1-10` **Derive market probabilities** — Convert the score grid into 1X2 and over/under 2.5 probabilities, matching the markets the CSVs carry odds for. Done when: derived probabilities are internally consistent.
+- [x] `P1-11` **Promoted and relegated team handling** — Newly promoted clubs have no history in their new division. Decide and implement how their strength is initialised, since getting this wrong distorts every August. Done when: promoted-team predictions are no worse than league average in their first ten matches.
 
 ### Benchmarking Against the Market {labels: phase-1, evaluation}
 
