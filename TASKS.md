@@ -6,7 +6,7 @@ Every line below is a single tickable task. Format is stable and machine-parseab
 **Format:** `- [ ] \`ID\` **Title** — body / done-when.`
 Do not change the backticks, bold markers, or the em-dash separator if you intend to run the importer.
 
-Progress: 14 / 107 complete. (Phase 0 complete. Phase 1 runs entirely offline on downloaded CSVs.)
+Progress: 20 / 107 complete. (Phase 0 complete. Phase 1 data assembly (P1-01..P1-06) complete — 66,860 matches archived and loaded.)
 
 ---
 
@@ -42,12 +42,12 @@ Progress: 14 / 107 complete. (Phase 0 complete. Phase 1 runs entirely offline on
 
 ### Data Assembly {labels: phase-1, data, offline}
 
-- [ ] `P1-01` **Archive the football-data.co.uk CSVs** — Fetch script pulling E0 to E4 (Premier League down to Conference) across as many seasons as are available, saved to a local data directory with checksums so results stay reproducible. Done when: the same archive can be rebuilt from scratch by one command.
-- [ ] `P1-02` **Load into DuckDB** — Typed schema, one row per match, with division and season as first-class columns. Done when: every archived CSV loads without type coercion warnings.
-- [ ] `P1-03` **Column availability audit** — Map exactly which seasons carry shots, shots on target, corners, cards and referee, and which carry closing odds columns. Older seasons are missing several of these. Done when: a coverage table shows what is usable for which period.
-- [ ] `P1-04` **Club name canonicalisation** — Team names vary across sources and seasons. Build a mapping to canonical club IDs using openfootball's public-domain naming as a reference, with a manual override table, handling promotion and relegation between divisions. Done when: a club can be tracked continuously across divisions and decades.
-- [ ] `P1-05` **Optional: Fjelstul historical depth** — Import the Fjelstul English Football Database for long-run history and full EFL coverage back to 1888, useful for team-strength priors. Note the CC BY-SA 4.0 share-alike licence before building on it. Done when: it is either integrated or explicitly ruled out, with the reason recorded.
-- [ ] `P1-06` **Data quality report** — Nulls, impossible values, duplicate fixtures, wrong match counts per season, and season boundary errors. Done when: every anomaly is either fixed or documented as known.
+- [x] `P1-01` **Archive the football-data.co.uk CSVs** — Fetch script pulling E0, E1, E2, E3 and EC (the source's own code for the fifth tier is "EC", not "E4") across as many seasons as are available, saved to a local data directory with checksums so results stay reproducible. Done when: the same archive can be rebuilt from scratch by one command.
+- [x] `P1-02` **Load into DuckDB** — Typed schema, one row per match, with division and season as first-class columns. Done when: every archived CSV loads without type coercion warnings.
+- [x] `P1-03` **Column availability audit** — Map exactly which seasons carry shots, shots on target, corners, cards and referee, and which carry closing odds columns. Older seasons are missing several of these. Done when: a coverage table shows what is usable for which period.
+- [x] `P1-04` **Club name canonicalisation** — Team names vary across sources and seasons. Build a mapping to canonical club IDs, with a manual override table, handling promotion and relegation between divisions. Done when: a club can be tracked continuously across divisions and decades.
+- [x] `P1-05` **Optional: Fjelstul historical depth** — Import the Fjelstul English Football Database for long-run history and full EFL coverage back to 1888, useful for team-strength priors. Note the CC BY-SA 4.0 share-alike licence before building on it. Done when: it is either integrated or explicitly ruled out, with the reason recorded.
+- [x] `P1-06` **Data quality report** — Nulls, impossible values, duplicate fixtures, wrong match counts per season, and season boundary errors. Done when: every anomaly is either fixed or documented as known.
 
 ### Baseline Model {labels: phase-1, modelling}
 

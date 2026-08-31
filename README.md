@@ -38,6 +38,11 @@ task-by-task build checklist is [`TASKS.md`](TASKS.md) (see
 | `uv run pytest` | Tests including GPU-marked ones (needs `--extra gpu` synced and a CUDA GPU) |
 | `uv run python scripts/gpu_smoke_test.py` | Verify the CUDA/CuPy stack works on this machine |
 | `uv run python scripts/run_migrations.py core\|market` | Apply pending DuckDB migrations |
+| `uv run python scripts/archive_csvs.py` | Archive football-data.co.uk match CSVs to `data/football_data_co_uk/` |
+| `uv run python scripts/load_matches.py` | Load the archived CSVs into `core.duckdb`'s `matches` table |
+| `uv run python scripts/canonicalize_clubs.py` | Populate `club_alias` (raw team name -> canonical club ID) |
+| `uv run python scripts/coverage_audit.py` | Write `docs/reports/column_coverage.md` |
+| `uv run python scripts/data_quality_report.py` | Write `docs/reports/data_quality.md` |
 
 CI (`.github/workflows/ci.yml`) runs lint, format check, type check, and the
 CPU-only test suite on every push and pull request.
