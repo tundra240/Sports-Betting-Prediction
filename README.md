@@ -43,6 +43,8 @@ task-by-task build checklist is [`TASKS.md`](TASKS.md) (see
 | `uv run python scripts/canonicalize_clubs.py` | Populate `club_alias` (raw team name -> canonical club ID) |
 | `uv run python scripts/coverage_audit.py` | Write `docs/reports/column_coverage.md` |
 | `uv run python scripts/data_quality_report.py` | Write `docs/reports/data_quality.md` |
+| `uv run python scripts/devig_closing_odds.py` | De-vig closing prices (Pinnacle preferred, market average fallback) into `devigged_closing_odds` |
+| `uv run python scripts/run_phase1_backtest.py` | Full walk-forward evaluation vs closing odds; writes `docs/reports/phase1_evaluation.md` |
 
 CI (`.github/workflows/ci.yml`) runs lint, format check, type check, and the
 CPU-only test suite on every push and pull request.

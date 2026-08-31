@@ -5,9 +5,11 @@ from datetime import date, timedelta
 import numpy as np
 import polars as pl
 import pytest
+from scipy.optimize import check_grad
 
 from footquant.sim_engine.markets import one_x_two
 from footquant.sim_engine.poisson import (
+    _neg_log_likelihood_and_grad,
     dixon_coles_tau,
     fit_poisson_dixon_coles,
     predict_score_grid,
@@ -29,6 +31,39 @@ def test_dixon_coles_tau_is_one_away_from_the_four_low_scores() -> None:
     lam, mu = np.array([1.4]), np.array([1.1])
     assert dixon_coles_tau(np.array([2.0]), np.array([2.0]), lam, mu, 0.15)[0] == pytest.approx(1.0)
     assert dixon_coles_tau(np.array([3.0]), np.array([0.0]), lam, mu, 0.15)[0] == pytest.approx(1.0)
+
+
+def test_analytical_gradient_matches_numerical_finite_differences() -> None:
+    """The fitter uses a hand-derived gradient for performance (a
+    full-archive fit needs numerical differentiation to run 30x+ slower,
+    which is fatal once a backtest needs thousands of refits). Hand
+    derivatives are easy to get subtly wrong, so this checks it directly
+    against scipy's finite-difference approximation rather than trusting
+    the algebra.
+    """
+    rng = np.random.default_rng(42)
+    n_clubs, n_divisions, n_matches = 5, 2, 40
+    home_idx = rng.integers(0, n_clubs, n_matches)
+    away_idx = (home_idx + 1 + rng.integers(0, n_clubs - 1, n_matches)) % n_clubs
+    div_idx = rng.integers(0, n_divisions, n_matches)
+    home_goals = rng.poisson(1.4, n_matches).astype(np.float64)
+    away_goals = rng.poisson(1.1, n_matches).astype(np.float64)
+    weights = rng.uniform(0.2, 1.0, n_matches)
+
+    n_params = 2 * (n_clubs - 1) + n_divisions + 2
+    theta = rng.normal(scale=0.1, size=n_params)
+    theta[-1] = 0.05  # rho: keep small and away from the [-0.3, 0.3] bound
+
+    args = (home_idx, away_idx, div_idx, home_goals, away_goals, weights, n_clubs, n_divisions)
+
+    def value_only(t: np.ndarray) -> float:
+        return _neg_log_likelihood_and_grad(t, *args)[0]
+
+    def grad_only(t: np.ndarray) -> np.ndarray:
+        return _neg_log_likelihood_and_grad(t, *args)[1]
+
+    error = check_grad(value_only, grad_only, theta)
+    assert error < 1e-4
 
 
 def _synthetic_league(

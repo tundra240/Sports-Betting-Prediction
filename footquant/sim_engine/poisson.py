@@ -75,6 +75,127 @@ def _time_decay_weights(
     return np.asarray(0.5 ** (days_ago / half_life_days))
 
 
+def _unpack(
+    theta: np.ndarray, n_clubs: int, n_divisions: int
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, float, float]:
+    i = 0
+    a_free = theta[i : i + n_clubs - 1]
+    i += n_clubs - 1
+    b_free = theta[i : i + n_clubs - 1]
+    i += n_clubs - 1
+    log_div = theta[i : i + n_divisions]
+    i += n_divisions
+    log_home_adv = theta[i]
+    i += 1
+    rho = theta[i]
+    # Sum-to-zero constraint on each side, via a dropped/derived last
+    # parameter, resolves the attack*defence scale identifiability
+    # otherwise left free by a pure Poisson rate model.
+    a = np.append(a_free, -a_free.sum())
+    b = np.append(b_free, -b_free.sum())
+    return a, b, log_div, log_home_adv, rho
+
+
+def _neg_log_likelihood_and_grad(
+    theta: np.ndarray,
+    home_idx: np.ndarray,
+    away_idx: np.ndarray,
+    div_idx: np.ndarray,
+    home_goals: np.ndarray,
+    away_goals: np.ndarray,
+    weights: np.ndarray,
+    n_clubs: int,
+    n_divisions: int,
+) -> tuple[float, np.ndarray]:
+    """Negative log-likelihood plus its analytical gradient. Without
+    this, scipy falls back to numerical (finite-difference) gradients,
+    which need roughly 2 * n_params extra function evaluations per
+    optimiser step — for the ~330 parameters a full-archive fit uses,
+    that turned a multi-second fit into a 30+ second one, which is fatal
+    once a backtest needs thousands of refits (see backtest.py).
+    """
+    a, b, log_div, log_home_adv, rho = _unpack(theta, n_clubs, n_divisions)
+    attack = np.exp(a)
+    defence = np.exp(b)
+    div_base = np.exp(log_div)
+    home_adv = np.exp(log_home_adv)
+
+    lam = div_base[div_idx] * attack[home_idx] * defence[away_idx] * home_adv
+    mu = div_base[div_idx] * attack[away_idx] * defence[home_idx]
+
+    ll = (
+        home_goals * np.log(lam)
+        - lam
+        - gammaln(home_goals + 1)
+        + away_goals * np.log(mu)
+        - mu
+        - gammaln(away_goals + 1)
+    )
+    tau = dixon_coles_tau(home_goals, away_goals, lam, mu, rho)
+    tau_clipped = np.clip(tau, _TAU_FLOOR, None)
+    ll = ll + np.log(tau_clipped)
+    nll = -float((weights * ll).sum())
+
+    # d(log-likelihood)/d(lam) and d(.)/d(mu): Poisson part plus the
+    # Dixon-Coles correction, which is only non-zero on the four
+    # low-score cells.
+    dll_dlam = home_goals / lam - 1.0
+    dll_dmu = away_goals / mu - 1.0
+
+    is_00 = (home_goals == 0) & (away_goals == 0)
+    is_01 = (home_goals == 0) & (away_goals == 1)
+    is_10 = (home_goals == 1) & (away_goals == 0)
+    is_11 = (home_goals == 1) & (away_goals == 1)
+
+    dtau_dlam = np.where(is_00, -mu * rho, np.where(is_01, rho, 0.0))
+    dtau_dmu = np.where(is_00, -lam * rho, np.where(is_10, rho, 0.0))
+    dtau_drho = np.where(
+        is_00, -lam * mu, np.where(is_01, lam, np.where(is_10, mu, np.where(is_11, -1.0, 0.0)))
+    )
+
+    # The floor in tau_clipped is a numerical safety net for bad
+    # mid-optimisation iterates; its gradient contribution is zeroed
+    # rather than blown up when it's actually active.
+    safe = tau > _TAU_FLOOR
+    inv_tau = np.where(safe, 1.0 / tau_clipped, 0.0)
+
+    dll_dlam = dll_dlam + inv_tau * dtau_dlam
+    dll_dmu = dll_dmu + inv_tau * dtau_dmu
+    dll_drho = inv_tau * dtau_drho
+
+    contrib_lam = weights * dll_dlam * lam  # d(ll)/d(log X) for any X multiplying into lam
+    contrib_mu = weights * dll_dmu * mu  # ditto for mu
+
+    grad_a = np.zeros(n_clubs)
+    grad_b = np.zeros(n_clubs)
+    grad_log_div = np.zeros(n_divisions)
+
+    np.add.at(grad_a, home_idx, contrib_lam)  # attack[home] feeds lam
+    np.add.at(grad_a, away_idx, contrib_mu)  # attack[away] feeds mu
+    np.add.at(grad_b, away_idx, contrib_lam)  # defence[away] feeds lam
+    np.add.at(grad_b, home_idx, contrib_mu)  # defence[home] feeds mu
+    np.add.at(grad_log_div, div_idx, contrib_lam + contrib_mu)  # division base feeds both
+
+    grad_log_home_adv = contrib_lam.sum()  # home advantage only multiplies into lam
+    grad_rho = float((weights * dll_drho).sum())
+
+    # These are gradients of the log-likelihood (being maximised);
+    # negate for the negative log-likelihood scipy minimises.
+    grad_a *= -1
+    grad_b *= -1
+    grad_log_div *= -1
+    grad_log_home_adv *= -1
+    grad_rho *= -1
+
+    # Same sum-to-zero reparameterisation as _unpack: a[-1] = -sum(a_free),
+    # so d(NLL)/d(a_free[i]) = d(NLL)/d(a[i]) - d(NLL)/d(a[-1]).
+    grad_a_free = grad_a[:-1] - grad_a[-1]
+    grad_b_free = grad_b[:-1] - grad_b[-1]
+
+    grad = np.concatenate([grad_a_free, grad_b_free, grad_log_div, [grad_log_home_adv], [grad_rho]])
+    return nll, grad
+
+
 def fit_poisson_dixon_coles(
     matches: pl.DataFrame,
     as_of_date: date,
@@ -112,54 +233,20 @@ def fit_poisson_dixon_coles(
     n_clubs = len(club_ids)
     n_divisions = len(divisions)
 
-    def unpack(theta: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, float, float]:
-        i = 0
-        a_free = theta[i : i + n_clubs - 1]
-        i += n_clubs - 1
-        b_free = theta[i : i + n_clubs - 1]
-        i += n_clubs - 1
-        log_div = theta[i : i + n_divisions]
-        i += n_divisions
-        log_home_adv = theta[i]
-        i += 1
-        rho = theta[i]
-        # Sum-to-zero constraint on each side, via a dropped/derived last
-        # parameter, resolves the attack*defence scale identifiability
-        # otherwise left free by a pure Poisson rate model.
-        a = np.append(a_free, -a_free.sum())
-        b = np.append(b_free, -b_free.sum())
-        return a, b, log_div, log_home_adv, rho
-
-    def neg_log_likelihood(theta: np.ndarray) -> float:
-        a, b, log_div, log_home_adv, rho = unpack(theta)
-        attack = np.exp(a)
-        defence = np.exp(b)
-        div_base = np.exp(log_div)
-        home_adv = np.exp(log_home_adv)
-
-        lam = div_base[div_idx] * attack[home_idx] * defence[away_idx] * home_adv
-        mu = div_base[div_idx] * attack[away_idx] * defence[home_idx]
-
-        ll = (
-            home_goals * np.log(lam)
-            - lam
-            - gammaln(home_goals + 1)
-            + away_goals * np.log(mu)
-            - mu
-            - gammaln(away_goals + 1)
-        )
-        tau = dixon_coles_tau(home_goals, away_goals, lam, mu, rho)
-        ll = ll + np.log(np.clip(tau, _TAU_FLOOR, None))
-
-        return float(-(weights * ll).sum())
-
     n_params = 2 * (n_clubs - 1) + n_divisions + 2
     theta0 = np.zeros(n_params)
     bounds = [(None, None)] * (n_params - 1) + [(-_DC_RHO_BOUND, _DC_RHO_BOUND)]
 
-    result = minimize(neg_log_likelihood, theta0, method="L-BFGS-B", bounds=bounds)
+    result = minimize(
+        _neg_log_likelihood_and_grad,
+        theta0,
+        args=(home_idx, away_idx, div_idx, home_goals, away_goals, weights, n_clubs, n_divisions),
+        jac=True,
+        method="L-BFGS-B",
+        bounds=bounds,
+    )
 
-    a, b, log_div, log_home_adv, rho = unpack(result.x)
+    a, b, log_div, log_home_adv, rho = _unpack(result.x, n_clubs, n_divisions)
     attack = {c: float(np.exp(a[i])) for c, i in club_index.items()}
     defence = {c: float(np.exp(b[i])) for c, i in club_index.items()}
     division_base = {d: float(np.exp(log_div[i])) for d, i in division_index.items()}

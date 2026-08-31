@@ -79,3 +79,57 @@ def walk_forward(
             prediction = predict_fn(model, row)
             predictions.append(WalkForwardPrediction(row["match_id"], as_of_date, prediction))
     return predictions
+
+
+def walk_forward_periodic(
+    matches: pl.DataFrame,
+    fit_fn: Callable[[pl.DataFrame, date], Model],
+    predict_fn: Callable[[Model, dict[str, Any]], Any],
+    period: str = "1w",
+    date_column: str = "match_date",
+) -> list[WalkForwardPrediction[Model]]:
+    """Same idea as `walk_forward`, but refits once per calendar period
+    (default weekly) instead of once per exact date — refitting daily
+    across a multi-decade archive is thousands of MLE fits, most of them
+    redundant since a team's rating barely moves day to day. This is
+    *more* conservative on leakage than daily, not less: every match in
+    a period is trained on data strictly before the period's start, so a
+    Tuesday fixture doesn't get to see Monday's result within the same
+    week either.
+    """
+    return walk_forward_periodic_evaluating_subset(
+        matches, matches, fit_fn, predict_fn, period, date_column
+    )
+
+
+def walk_forward_periodic_evaluating_subset(
+    full_history: pl.DataFrame,
+    evaluation_targets: pl.DataFrame,
+    fit_fn: Callable[[pl.DataFrame, date], Model],
+    predict_fn: Callable[[Model, dict[str, Any]], Any],
+    period: str = "1w",
+    date_column: str = "match_date",
+) -> list[WalkForwardPrediction[Model]]:
+    """Like `walk_forward_periodic`, but fits on `full_history` while
+    only generating predictions for rows in `evaluation_targets`.
+
+    This matters whenever the matches worth *scoring* are a restricted
+    subset of the matches worth *training on* — e.g. scoring only
+    fixtures that have a betting-odds benchmark available excludes most
+    of a club's real match history. Evaluating with `walk_forward_periodic`
+    directly on that restricted subset would starve early periods of
+    training data they should have had (the model would wrongly look
+    uninformed right at the start of the evaluation window, not because
+    it had no history, but because the harness couldn't see it).
+    """
+    predictions: list[WalkForwardPrediction[Model]] = []
+    period_starts = evaluation_targets[date_column].dt.truncate(period).unique().sort()
+    for period_start in period_starts.to_list():
+        model = fit_as_of(full_history, period_start, fit_fn, date_column)
+        period_matches = evaluation_targets.filter(
+            pl.col(date_column).dt.truncate(period) == period_start
+        )
+        for row in period_matches.iter_rows(named=True):
+            prediction = predict_fn(model, row)
+            predictions.append(WalkForwardPrediction(row["match_id"], period_start, prediction))
+    return predictions
